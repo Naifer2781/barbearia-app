@@ -390,3 +390,8 @@ html, body { overflow-x: hidden; }
 @media (max-width: 480px) { .seg.lg { display: flex; width: 100%; } .seg.lg button { flex: 1; padding: 0 6px; font-size: .8rem; min-width: 0; } }
 .muted, .appt b, .card b { overflow-wrap: anywhere; }
 select { max-width: 100%; }
+
+/* formulários em linha: os campos quebram de linha em vez de se sobreporem */
+.row:has(> .field) { flex-wrap: wrap; align-items: flex-end; }
+.row > .field { flex: 1 1 150px; min-width: 150px; }
+@media (max-width: 520px) { .row:has(> .field) > .btn { width: 100%; margin-bottom: 0 !important; } .row > .field { flex-basis: 100%; } .row:has(> .field) .field + .field:nth-last-child(n+2) { flex-basis: calc(50% - 5px); min-width: 0; } }
