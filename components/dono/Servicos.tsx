@@ -3,6 +3,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Servico } from "@/lib/types";
 import { eur } from "@/lib/utils";
+import { Plus, Scissors } from "lucide-react";
 import { Empty, Field, Modal } from "../ui";
 
 export default function Servicos({ servicos, recarregar, show }: { servicos: Servico[]; recarregar: () => void; show: (t: string, e?: boolean) => void }) {
@@ -28,12 +29,12 @@ export default function Servicos({ servicos, recarregar, show }: { servicos: Ser
     <div>
       <div className="row between" style={{ marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>Serviços e preços</h2>
-        <button className="btn gold" onClick={() => setEd({ nome: "", preco: 3000, duracao_min: 30, ativo: true, ordem: servicos.length + 1 })}>＋ Novo</button>
+        <button className="btn primary" onClick={() => setEd({ nome: "", preco: 3000, duracao_min: 30, ativo: true, ordem: servicos.length + 1 })}><Plus size={15} strokeWidth={2.2} />Novo serviço</button>
       </div>
-      {servicos.length === 0 ? <Empty>Ainda sem serviços.</Empty> : (
+      {servicos.length === 0 ? <Empty icone={Scissors} sub="Crie o primeiro serviço para os clientes poderem marcar.">Ainda sem serviços</Empty> : (
         <div className="col">{servicos.map((s) => (
           <div className="card" key={s.id} style={{ opacity: s.ativo ? 1 : 0.55 }}>
-            <div className="row between"><b>{s.nome}</b><b className="gold">{eur(s.preco)}</b></div>
+            <div className="row between"><b>{s.nome}</b><b className="pri">{eur(s.preco)}</b></div>
             <div className="muted">{s.descricao} · {s.duracao_min} min {!s.ativo && "· inativo"}</div>
             <div className="row" style={{ marginTop: 8 }}>
               <button className="btn sm" onClick={() => setEd(s)}>Editar</button>
@@ -52,7 +53,7 @@ export default function Servicos({ servicos, recarregar, show }: { servicos: Ser
             <Field label="Ordem"><input className="input" type="number" value={ed.ordem ?? 0} onChange={(e) => setEd({ ...ed, ordem: Number(e.target.value) })} /></Field>
           </div>
           <label className="chk" style={{ marginBottom: 14 }}><input type="checkbox" checked={ed.ativo ?? true} onChange={(e) => setEd({ ...ed, ativo: e.target.checked })} /> Visível para os clientes</label>
-          <button className="btn gold block" onClick={guardar}>Guardar</button>
+          <button className="btn primary block" onClick={guardar}>Guardar</button>
         </Modal>
       )}
     </div>

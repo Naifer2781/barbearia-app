@@ -4,7 +4,8 @@ import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Despesa, Marcacao } from "@/lib/types";
 import { eur, hojeISO } from "@/lib/utils";
-import { Empty, Field } from "../ui";
+import { Percent, Plus, Receipt, Trash2, TrendingUp, Wallet } from "lucide-react";
+import { Empty, Field, Stat } from "../ui";
 import { SeletorPeriodo, usePeriodo } from "./periodo";
 
 const CATEGORIAS = ["Renda", "Produtos", "Salários", "Água/Luz/Internet", "Marketing", "Manutenção", "Outros"];
@@ -48,11 +49,11 @@ export default function Financas({ barbeiros, show }: { barbeiros: Barbeiro[]; s
   return (
     <div>
       <SeletorPeriodo p={p} />
-      <div className="grid g3" style={{ marginBottom: 16 }}>
-        <div className="stat"><div className="l">Faturação</div><div className="v">{eur(fat)}</div></div>
-        <div className="stat"><div className="l">Comissões</div><div className="v">{eur(com)}</div></div>
-        <div className="stat"><div className="l">Despesas</div><div className="v">{eur(dsp)}</div></div>
-        <div className="stat" style={{ borderColor: "var(--gold)" }}><div className="l">Lucro</div><div className="v" style={{ color: lucro >= 0 ? "var(--ok)" : "var(--bad)" }}>{eur(lucro)}</div></div>
+      <div className="kpis k4">
+        <Stat l="Faturação" v={eur(fat)} icone={Wallet} tom="verde" />
+        <Stat l="Comissões" v={eur(com)} icone={Percent} tom="ambar" />
+        <Stat l="Despesas" v={eur(dsp)} icone={Receipt} />
+        <Stat l="Lucro" v={eur(lucro)} icone={TrendingUp} tom={lucro >= 0 ? "verde" : "vermelho"} cor={lucro >= 0 ? "var(--ok)" : "var(--bad)"} />
       </div>
 
       <h3 style={{ marginBottom: 8 }}>Por barbeiro</h3>
@@ -62,7 +63,7 @@ export default function Financas({ barbeiros, show }: { barbeiros: Barbeiro[]; s
           <tbody>{barbeiros.map((b) => {
             const l = marcs.filter((m) => m.barbeiro_id === b.id);
             const f = l.reduce((s, m) => s + Number(m.preco), 0), c = l.reduce((s, m) => s + Number(m.comissao_valor), 0);
-            return <tr key={b.id}><td>{b.nome}</td><td>{l.length}</td><td>{eur(f)}</td><td>{eur(c)}</td><td className="gold">{eur(f - c)}</td></tr>;
+            return <tr key={b.id}><td>{b.nome}</td><td>{l.length}</td><td>{eur(f)}</td><td>{eur(c)}</td><td className="amb">{eur(f - c)}</td></tr>;
           })}</tbody>
         </table>
       </div>
@@ -74,16 +75,16 @@ export default function Financas({ barbeiros, show }: { barbeiros: Barbeiro[]; s
           <Field label="Valor (FCFA)"><input className="input" value={valor} onChange={(e) => setValor(e.target.value)} inputMode="numeric" /></Field>
           <Field label="Categoria"><select value={cat} onChange={(e) => setCat(e.target.value)}>{CATEGORIAS.map((c) => <option key={c}>{c}</option>)}</select></Field>
           <Field label="Data"><input className="input" type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></Field>
-          <button className="btn gold" style={{ marginBottom: 12 }} onClick={addDespesa}>Adicionar</button>
+          <button className="btn primary" style={{ marginBottom: 12 }} onClick={addDespesa}><Plus size={15} strokeWidth={2.2} />Adicionar</button>
         </div>
       </div>
-      {desps.length === 0 ? <Empty>Sem despesas neste período.</Empty> : (
+      {desps.length === 0 ? <Empty icone={Receipt} sub="Adicione uma despesa no formulário acima.">Sem despesas neste período</Empty> : (
         <div className="card scroll-x">
           <table className="tbl">
             <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th /></tr></thead>
             <tbody>{desps.map((d) => (
               <tr key={d.id}><td>{d.data.split("-").reverse().join("/")}</td><td>{d.descricao}</td><td>{d.categoria}</td><td>{eur(d.valor)}</td>
-                <td><button className="btn bad sm" onClick={() => delDespesa(d.id)}>✕</button></td></tr>
+                <td><button className="btn bad sm" onClick={() => delDespesa(d.id)} aria-label="Apagar despesa"><Trash2 size={14} strokeWidth={1.9} /></button></td></tr>
             ))}</tbody>
           </table>
         </div>

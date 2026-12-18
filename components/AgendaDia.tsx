@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Bloqueio, Marcacao, Servico } from "@/lib/types";
-import { addDays, eur, fmtData, hhmm, hojeISO, isoDow } from "@/lib/utils";
-import { Empty, Estado, Field, Modal } from "./ui";
+import { addDays, eur, fmtData, hhmm, hojeISO, isoDow, toMin } from "@/lib/utils";
+import { Ban, CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, LayoutGrid, List, Phone, Plus, RotateCcw, TrendingUp, Wallet } from "lucide-react";
+import { Empty, Estado, Field, Modal, Stat } from "./ui";
 import TelefoneInput from "./TelefoneInput";
 import { telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
 
@@ -56,8 +57,15 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const [modal, setModal] = useState<"encaixe" | "bloqueio" | null>(null);
   const [cfg, setCfg] = useState<Record<string, string>>({});
   const [enviados, setEnviados] = useState<string[]>([]);
+  const [modo, setModo] = useState<"cal" | "lista">("cal");   // só muda a apresentação de Hoje / Escolher data
+  const [aberta, setAberta] = useState<Marcacao | null>(null);
 
   useEffect(() => { setEnviados(lerEnviados()); }, []);
+  useEffect(() => {   // botões "+ Encaixe" e "Bloquear" da barra superior do painel do dono
+    const a = () => setModal("encaixe"), b = () => dono && setModal("bloqueio");
+    window.addEventListener("agenda:encaixe", a); window.addEventListener("agenda:bloqueio", b);
+    return () => { window.removeEventListener("agenda:encaixe", a); window.removeEventListener("agenda:bloqueio", b); };
+  }, [dono]);
   const carregarCfg = useCallback(async () => {
     const { data } = await supabase.from("configuracoes").select("*");
     if (data) setCfg(Object.fromEntries(data.map((r: { chave: string; valor: string }) => [r.chave, r.valor])));
@@ -108,7 +116,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
     if (e === "cancelado") upd.cancelado_por = dono ? "dono" : "barbeiro"; // o servidor confirma pelo papel do utilizador
     const { error } = await supabase.from("marcacoes").update(upd).eq("id", m.id);
     if (error) return show(error.message, true);
-    show(e === "concluido" ? "Marcado como concluído ✓" : e === "faltou" ? "Marcado como faltou"
+    show(e === "concluido" ? "Marcado como concluído" : e === "faltou" ? "Marcado como faltou"
       : e === "cancelado" ? `Cancelado pelo ${dono ? "dono" : "barbeiro"}` : "Atualizado");
     carregar();
   }
@@ -145,6 +153,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const totalDia = linhas.filter((m) => m.estado === "concluido").reduce((t, m) => t + Number(m.preco), 0);
   const comissaoDia = linhas.reduce((t, m) => t + Number(m.comissao_valor), 0);
   const colunas = dono && (vista === "hoje" || vista === "data");
+  const calendario = modo === "cal" && (vista === "hoje" || vista === "data");
   const cp = { dono, barbeiros, onEstado: estado, nomeBarbearia: cfg.nome_barbearia || "Barbearia", enviados, onLembrar: lembrar };
 
   const filtros: [Vista, string, number | null][] = [
@@ -153,8 +162,8 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
 
   return (
     <div>
-      <div className="row wrap between" style={{ marginBottom: 4 }}>
-        <div className="tabs" style={{ padding: 0 }}>
+      <div className="toolbar">
+        <div className="tabs">
           {filtros.map(([k, l, n]) => (
             <button key={k} className={"tab" + (vista === k ? " on" : "")} onClick={() => setVista(k)}>
               {l}{n !== null && <span className="n" title={k === "canceladas" ? "Marcações canceladas" : "Marcações ativas"}>{n}</span>}
@@ -162,31 +171,36 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
           ))}
         </div>
         <div className="row">
-          <button className="btn gold sm" onClick={() => setModal("encaixe")}>＋ Encaixe</button>
-          {dono && <button className="btn sm" onClick={() => setModal("bloqueio")}>⛔ Bloquear</button>}
+          {(vista === "hoje" || vista === "data") && (
+            <div className="seg" role="group" aria-label="Apresentação">
+              <button className={modo === "cal" ? "on" : ""} onClick={() => setModo("cal")}><LayoutGrid size={14} strokeWidth={1.9} />Calendário</button>
+              <button className={modo === "lista" ? "on" : ""} onClick={() => setModo("lista")}><List size={14} strokeWidth={1.9} />Lista</button>
+            </div>
+          )}
+          {!dono && <button className="btn sm primary" onClick={() => setModal("encaixe")}><Plus size={15} strokeWidth={2.2} />Encaixe</button>}
         </div>
       </div>
 
       {vista === "data" && (
         <div className="row" style={{ margin: "10px 0" }}>
-          <button className="btn sm" onClick={() => setData(addDays(data, -1))}>‹</button>
+          <button className="icon-btn bordered" aria-label="Dia anterior" onClick={() => setData(addDays(data, -1))}><ChevronLeft size={16} strokeWidth={2} /></button>
           <input className="input" type="date" value={data} onChange={(e) => e.target.value && setData(e.target.value)} style={{ width: 160 }} />
-          <button className="btn sm" onClick={() => setData(addDays(data, 1))}>›</button>
+          <button className="icon-btn bordered" aria-label="Dia seguinte" onClick={() => setData(addDays(data, 1))}><ChevronRight size={16} strokeWidth={2} /></button>
         </div>
       )}
 
       {vista !== "canceladas" && (
-        <div className="grid g3" style={{ margin: "12px 0 4px" }}>
-          <div className="stat"><div className="l">Marcações</div><div className="v">{linhas.length}</div></div>
-          <div className="stat"><div className="l">Faturado</div><div className="v">{eur(totalDia)}</div></div>
-          <div className="stat"><div className="l">{dono ? "Comissões" : "A minha comissão"}</div><div className="v gold">{eur(comissaoDia)}</div></div>
+        <div className="kpis">
+          <Stat l="Marcações" v={linhas.length} icone={CalendarDays} />
+          <Stat l="Faturado" v={eur(totalDia)} icone={Wallet} tom="verde" />
+          <Stat l={dono ? "Comissões" : "A minha comissão"} v={eur(comissaoDia)} icone={TrendingUp} tom="ambar" />
         </div>
       )}
       {vista === "canceladas" && (
         <p className="muted" style={{ margin: "10px 0" }}>Todas as marcações canceladas, da mais recente para a mais antiga.</p>
       )}
 
-      {grupos.length === 0 && <Empty>{vista === "canceladas" ? "Sem marcações canceladas." : "Sem marcações."}</Empty>}
+      {grupos.length === 0 && <Empty icone={vista === "canceladas" ? Ban : CalendarCheck} sub={vista === "canceladas" ? "As marcações canceladas aparecem aqui." : "Quando entrares com um encaixe ou um cliente marcar, aparecerá aqui."}>{vista === "canceladas" ? "Sem marcações canceladas" : "Sem marcações"}</Empty>}
 
       {grupos.map(({ d, rows }) => {
         const bl = vista === "canceladas" ? [] : bloqs.filter((b) => b.data === d);
@@ -194,13 +208,13 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
           <section key={d}>
             <div className={"dayhead" + (d === hoje ? " hoje" : "")}>
               <h3>{cabecalho(d, hoje)}</h3>
-              <span className="muted">{rows.length} {vista === "canceladas" ? "cancelada(s)" : "marcação(ões)"}</span>
+              <span className="count">{rows.length} {vista === "canceladas" ? "cancelada(s)" : "marcação(ões)"}</span>
             </div>
-            {bl.length > 0 && (
+            {bl.length > 0 && !calendario && (
               <div className="col" style={{ marginBottom: 10 }}>
                 {bl.map((b) => (
                   <div key={b.id} className="appt" style={{ borderColor: "var(--bad)" }}>
-                    <div className="t" style={{ color: "var(--bad)" }}>⛔</div>
+                    <div className="t" style={{ color: "var(--bad)" }}><Ban size={18} strokeWidth={1.9} /></div>
                     <div style={{ flex: 1 }}>
                       <b>Bloqueado {hhmm(b.hora_inicio)}–{hhmm(b.hora_fim)}</b>
                       <div className="muted">{b.barbeiro_id ? barbeiros.find((x) => x.id === b.barbeiro_id)?.nome : "Todas as cadeiras"}{b.motivo ? ` · ${b.motivo}` : ""}</div>
@@ -210,20 +224,26 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
                 ))}
               </div>
             )}
-            {colunas ? (
+            {calendario ? (
+              <CalendarioDia data={d} hoje={hoje} rows={rows} bloqs={bl} barbeiros={barbeiros.filter((b) => b.ativo)} onAbrir={setAberta} />
+            ) : colunas ? (
               <div className="grid g2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", alignItems: "start" }}>
                 {barbeiros.filter((b) => b.ativo).map((b) => {
                   const lista = rows.filter((m) => m.barbeiro_id === b.id);
                   return (
                     <div key={b.id} className="col">
-                      <h3 className="gold">🪑 {b.nome}</h3>
-                      {lista.length === 0 ? <Empty>Sem marcações</Empty> : lista.map((m) => <Cartao key={m.id} m={m} {...cp} />)}
+                      <h3 className="colhead"><span className="avatar sm">{b.nome.slice(0, 1).toUpperCase()}</span>{b.nome}</h3>
+                      {lista.length === 0 ? <Empty icone={CalendarCheck}>Sem marcações</Empty> : lista.map((m) => <Cartao key={m.id} m={m} {...cp} />)}
                     </div>
                   );
                 })}
               </div>
             ) : rows.length === 0 ? (
-              <Empty>Sem marcações {d === hoje ? "para hoje" : "neste dia"}.</Empty>
+              <Empty sub="Quando entrares com um encaixe ou um cliente marcar, aparecerá aqui."
+                acao={<>
+                  <button className="btn sm primary" onClick={() => setModal("encaixe")}><Plus size={15} strokeWidth={2.2} />Encaixe</button>
+                  {dono && <button className="btn sm danger-o" onClick={() => setModal("bloqueio")}><Ban size={15} strokeWidth={1.9} />Bloquear horário</button>}
+                </>}>Sem marcações {d === hoje ? "para hoje" : "neste dia"}</Empty>
             ) : (
               <div className="col">{rows.map((m) => <Cartao key={m.id} m={m} {...cp} />)}</div>
             )}
@@ -231,6 +251,21 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
         );
       })}
 
+      {aberta && (
+        <Modal titulo={`${hhmm(aberta.hora_inicio)} · ${fmtData(aberta.data)}`} onClose={() => setAberta(null)}>
+          <Cartao m={aberta} {...cp} onEstado={(m, e) => { setAberta(null); estado(m, e); }} />
+        </Modal>
+      )}
+      {calendario && bloqs.some((b) => b.data === (vista === "data" ? data : hoje)) && dono && (
+        <div className="col" style={{ marginTop: 12 }}>
+          {bloqs.filter((b) => b.data === (vista === "data" ? data : hoje)).map((b) => (
+            <div key={b.id} className="row between muted">
+              <span><Ban size={13} strokeWidth={1.9} style={{ verticalAlign: "-2px" }} /> {hhmm(b.hora_inicio)}–{hhmm(b.hora_fim)} · {b.barbeiro_id ? barbeiros.find((x) => x.id === b.barbeiro_id)?.nome : "Todas as cadeiras"}{b.motivo ? ` · ${b.motivo}` : ""}</span>
+              <button className="btn sm bad" onClick={() => apagarBloqueio(b.id)}>Remover bloqueio</button>
+            </div>
+          ))}
+        </div>
+      )}
       {modal === "encaixe" && (
         <EncaixeModal ddiPadrao={cfg.ddi_padrao || "245"} barbeiros={barbeiros} servicos={servicos} dono={dono} data={vista === "data" ? data : hoje}
           onClose={() => setModal(null)} onSaved={() => { setModal(null); show("Encaixe adicionado"); carregar(); }} show={show} />
@@ -243,6 +278,67 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   );
 }
 
+const CORES = ["#CDEFE6", "#FDE3C3", "#D5E6FA", "#EAD9F6", "#FBF0B8", "#FAD1D8"];
+const PX_H = 64; // altura de cada hora
+
+function CalendarioDia({ data, hoje, rows, bloqs, barbeiros, onAbrir }: {
+  data: string; hoje: string; rows: Marcacao[]; bloqs: Bloqueio[]; barbeiros: Barbeiro[]; onAbrir: (m: Marcacao) => void;
+}) {
+  const ativos = rows.filter((m) => m.estado !== "cancelado");
+  let ini = 8, fim = 20;
+  for (const m of ativos) { ini = Math.min(ini, Math.floor(toMin(m.hora_inicio) / 60)); fim = Math.max(fim, Math.ceil((toMin(m.hora_inicio) + m.duracao_min) / 60)); }
+  const horas = Array.from({ length: fim - ini }, (_, i) => ini + i);
+  const [agora, setAgora] = useState<number | null>(null);
+  useEffect(() => {
+    const f = () => { const n = new Date(); setAgora(n.getHours() * 60 + n.getMinutes()); };
+    f(); const t = setInterval(f, 60000); return () => clearInterval(t);
+  }, []);
+  const topo = (min: number) => ((min - ini * 60) / 60) * PX_H;
+  const cols = barbeiros.length || 1;
+  return (
+    <div className="cal scroll-x">
+      <div className="cal-in" style={{ minWidth: 56 + cols * 150 }}>
+        <div className="cal-head" style={{ gridTemplateColumns: `56px repeat(${cols}, 1fr)` }}>
+          <div />
+          {barbeiros.map((b, i) => (
+            <div key={b.id} className="cal-who">
+              <span className="avatar sm" style={{ background: CORES[i % CORES.length] }}>{b.nome.slice(0, 1).toUpperCase()}</span>
+              <b>{b.nome.split(" ")[0]}</b>
+            </div>
+          ))}
+        </div>
+        <div className="cal-body" style={{ height: horas.length * PX_H, gridTemplateColumns: `56px repeat(${cols}, 1fr)` }}>
+          <div className="cal-hours">
+            {horas.map((h) => <div key={h} style={{ height: PX_H }}><span>{String(h).padStart(2, "0")}:00</span></div>)}
+          </div>
+          {barbeiros.map((b, i) => (
+            <div key={b.id} className="cal-col" style={{ backgroundSize: `100% ${PX_H}px` }}>
+              {bloqs.filter((x) => !x.barbeiro_id || x.barbeiro_id === b.id).map((x) => (
+                <div key={x.id} className="cal-block lock" style={{ top: topo(toMin(x.hora_inicio)), height: Math.max(24, topo(toMin(x.hora_fim)) - topo(toMin(x.hora_inicio))) }}>
+                  <Ban size={12} strokeWidth={2} /> {x.motivo || "Bloqueado"}
+                </div>
+              ))}
+              {ativos.filter((m) => m.barbeiro_id === b.id).map((m) => (
+                <button key={m.id} className={"cal-block" + (m.estado !== "marcado" ? " done" : "") + (m.duracao_min <= 45 ? " short" : "")}
+                  style={{ top: topo(toMin(m.hora_inicio)), height: Math.max(30, (m.duracao_min / 60) * PX_H - 3), background: CORES[i % CORES.length] }}
+                  onClick={() => onAbrir(m)} title="Abrir marcação">
+                  <small>{hhmm(m.hora_inicio)} – {fromMinHHMM(toMin(m.hora_inicio) + m.duracao_min)}{m.estado === "concluido" ? " · concluído" : m.estado === "faltou" ? " · faltou" : ""}</small>
+                  <b>{m.cliente_nome}</b>
+                  <span>{m.servico_nome}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+          {data === hoje && agora !== null && agora >= ini * 60 && agora <= fim * 60 && (
+            <div className="cal-now" style={{ top: topo(agora) }}><i /></div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+function fromMinHHMM(n: number) { return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; }
+
 function Cartao({ m, dono, barbeiros, onEstado, nomeBarbearia, enviados, onLembrar }: {
   m: Marcacao; dono: boolean; barbeiros: Barbeiro[]; onEstado: (m: Marcacao, e: Marcacao["estado"]) => void;
   nomeBarbearia: string; enviados: string[]; onLembrar: (id: string) => void;
@@ -250,35 +346,39 @@ function Cartao({ m, dono, barbeiros, onEstado, nomeBarbearia, enviados, onLembr
   const cancelado = m.estado === "cancelado";
   const lembrado = enviados.includes(m.id);
   const nomeBarbeiro = barbeiros.find((b) => b.id === m.barbeiro_id)?.nome ?? "";
+  const ini = m.cliente_nome.trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <div className={"appt" + (cancelado ? " cancelled" : m.estado !== "marcado" ? " done" : "")}>
+    <div className={"appt " + m.estado}>
       <div className="t">{hhmm(m.hora_inicio)}</div>
+      <span className="avatar sm ini">{ini}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="row between" style={{ alignItems: "flex-start" }}>
-          <b style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{m.cliente_nome}{m.encaixe && " · encaixe"}</b>
+        <div className="row between" style={{ alignItems: "flex-start", gap: 8 }}>
+          <b className="nm">{m.cliente_nome}{m.encaixe && " · encaixe"}</b>
           <Estado e={m.estado} por={m.cancelado_por} />
         </div>
-        <div className="muted">{m.servico_nome} · {m.duracao_min} min · {eur(m.preco)}
-          {` · ${nomeBarbeiro}`}</div>
-        {cancelado && <div className="muted">📅 {fmtData(m.data)}</div>}
-        {m.cliente_telefone && <div className="muted">📱 +{m.cliente_telefone}</div>}
-        {lembrado && m.estado === "marcado" && <div style={{ marginTop: 6 }}><span className="badge sent">✓ Lembrete enviado</span></div>}
-        <div className="row wrap" style={{ marginTop: 8 }}>
+        <div className="muted">{m.servico_nome} · {m.duracao_min} min{nomeBarbeiro && ` · ${nomeBarbeiro}`}</div>
+        <div className="appt-meta">
+          <b className="preco">{eur(m.preco)}</b>
+          {cancelado && <span className="muted"><CalendarDays size={13} strokeWidth={1.9} /> {fmtData(m.data)}</span>}
+          {m.cliente_telefone && <span className="muted"><Phone size={13} strokeWidth={1.9} /> +{m.cliente_telefone}</span>}
+          {lembrado && m.estado === "marcado" && <span className="badge sent"><Check size={12} strokeWidth={2.4} /> Lembrete enviado</span>}
+        </div>
+        <div className="row wrap" style={{ marginTop: 10, gap: 6 }}>
           {m.estado === "marcado" ? (
             <>
-              <button className="btn ok sm" onClick={() => onEstado(m, "concluido")}>✓ Concluído</button>
+              <button className="btn ok sm" onClick={() => onEstado(m, "concluido")}><Check size={15} strokeWidth={2.2} />Concluído</button>
               <button className="btn bad sm" onClick={() => onEstado(m, "faltou")}>Faltou</button>
               <button className="btn sm" onClick={() => confirm("Cancelar marcação?") && onEstado(m, "cancelado")}>Cancelar</button>
               {m.cliente_telefone && (
                 <a className="btn wa sm" href={linkLembrete(m, nomeBarbeiro, nomeBarbearia)} target="_blank" rel="noopener noreferrer"
                   onClick={() => onLembrar(m.id)} title="Enviar lembrete por WhatsApp">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.94L0 24l6.35-1.66a11.9 11.9 0 0 0 5.69 1.45h.01c6.54 0 11.88-5.34 11.88-11.89 0-3.18-1.24-6.17-3.41-8.42zM12.05 21.8h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.21-3.77.99 1.01-3.67-.24-.38a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 7c0 5.46-4.44 9.9-9.85 9.9zm5.43-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z" /></svg>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.94L0 24l6.35-1.66a11.9 11.9 0 0 0 5.69 1.45h.01c6.54 0 11.88-5.34 11.88-11.89 0-3.18-1.24-6.17-3.41-8.42zM12.05 21.8h-.01a9.9 9.9 0 0 1-5.05-1.38l-.36-.21-3.77.99 1.01-3.67-.24-.38a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 7c0 5.46-4.44 9.9-9.85 9.9zm5.43-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z" /></svg>
                   Lembrar
                 </a>
               )}
             </>
           ) : !cancelado || dono ? (
-            <button className="btn sm" onClick={() => onEstado(m, "marcado")}>↺ Reabrir</button>
+            <button className="btn sm" onClick={() => onEstado(m, "marcado")}><RotateCcw size={14} strokeWidth={1.9} />Reabrir</button>
           ) : null}
         </div>
       </div>
@@ -334,7 +434,7 @@ function EncaixeModal({ ddiPadrao, barbeiros, servicos, dono, data, onClose, onS
       </div>
       <TelefoneInput label="WhatsApp do cliente (indicativo + número)" value={tel} onChange={setTel} />
       <label className="chk" style={{ marginBottom: 14 }}><input type="checkbox" checked={feito} onChange={(e) => setFeito(e.target.checked)} /> Já atendido (registar como concluído)</label>
-      <button className="btn gold block" disabled={busy} onClick={guardar}>Guardar encaixe</button>
+      <button className="btn primary block" disabled={busy} onClick={guardar}>Guardar encaixe</button>
     </Modal>
   );
 }
@@ -375,7 +475,7 @@ function BloqueioModal({ barbeiros, data, onClose, onSaved, show }: {
         </div>
       )}
       <Field label="Motivo (opcional)"><input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Almoço, férias, formação…" /></Field>
-      <button className="btn gold block" onClick={guardar}>Bloquear</button>
+      <button className="btn primary block" onClick={guardar}>Bloquear</button>
     </Modal>
   );
 }

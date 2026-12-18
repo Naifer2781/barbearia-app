@@ -3,6 +3,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Promocao, Servico } from "@/lib/types";
 import { addDays, fmtData, hojeISO } from "@/lib/utils";
+import { Plus, Tag } from "lucide-react";
 import { Empty, Field, Modal } from "../ui";
 
 export default function Promocoes({ promos, servicos, recarregar, show }: { promos: Promocao[]; servicos: Servico[]; recarregar: () => void; show: (t: string, e?: boolean) => void }) {
@@ -36,14 +37,14 @@ export default function Promocoes({ promos, servicos, recarregar, show }: { prom
     <div>
       <div className="row between" style={{ marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>Promoções</h2>
-        <button className="btn gold" onClick={() => setEd({ titulo: "", desconto_pct: 10, ativa: true, data_inicio: hoje, data_fim: addDays(hoje, 14) })}>＋ Nova promoção</button>
+        <button className="btn primary" onClick={() => setEd({ titulo: "", desconto_pct: 10, ativa: true, data_inicio: hoje, data_fim: addDays(hoje, 14) })}><Plus size={15} strokeWidth={2.2} />Nova promoção</button>
       </div>
       <p className="muted" style={{ marginBottom: 10 }}>As promoções ativas aparecem como banner na app do cliente e o desconto é aplicado automaticamente na marcação.</p>
-      {promos.length === 0 ? <Empty>Ainda sem promoções.</Empty> : (
+      {promos.length === 0 ? <Empty icone={Tag} sub="Crie uma promoção para aparecer como banner aos clientes.">Ainda sem promoções</Empty> : (
         <div className="col">{promos.map((p) => (
           <div className="card" key={p.id}>
             <div className="row between">
-              <b>{p.titulo} <span className="gold">-{Number(p.desconto_pct)}%</span></b>
+              <b>{p.titulo} <span className="amb">-{Number(p.desconto_pct)}%</span></b>
               <span className={"badge " + (vigente(p) ? "concluido" : "")}>{vigente(p) ? "A decorrer" : p.ativa ? "Agendada/Expirada" : "Desativada"}</span>
             </div>
             <div className="muted">{p.descricao}</div>
@@ -73,7 +74,7 @@ export default function Promocoes({ promos, servicos, recarregar, show }: { prom
             <Field label="Fim"><input className="input" type="date" value={ed.data_fim ?? ""} onChange={(e) => setEd({ ...ed, data_fim: e.target.value || null })} /></Field>
           </div>
           <label className="chk" style={{ marginBottom: 14 }}><input type="checkbox" checked={ed.ativa ?? true} onChange={(e) => setEd({ ...ed, ativa: e.target.checked })} /> Ativa</label>
-          <button className="btn gold block" onClick={guardar}>Guardar</button>
+          <button className="btn primary block" onClick={guardar}>Guardar</button>
         </Modal>
       )}
     </div>

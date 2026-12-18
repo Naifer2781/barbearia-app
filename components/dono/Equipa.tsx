@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Profile } from "@/lib/types";
 import { DIAS, hhmm, normTel, waLink } from "@/lib/utils";
+import { Phone, Plus, Users } from "lucide-react";
 import { Empty, Field, Modal } from "../ui";
 
 export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Barbeiro[]; recarregar: () => void; show: (t: string, e?: boolean) => void }) {
@@ -35,7 +36,7 @@ export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Bar
     const upd = barbeiroId ? { role: "barbeiro", barbeiro_id: barbeiroId } : { role: "pendente", barbeiro_id: null };
     const { error } = await supabase.from("profiles").update(upd).eq("id", profileId);
     if (error) return show(error.message, true);
-    show(barbeiroId ? "Conta associada ✓" : "Acesso removido"); carregarPerfis();
+    show(barbeiroId ? "Conta associada" : "Acesso removido"); carregarPerfis();
   }
 
   const contas = perfis.filter((p) => p.role !== "owner");
@@ -44,7 +45,7 @@ export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Bar
     <div>
       <div className="row between" style={{ marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>Equipa e comissões</h2>
-        <button className="btn gold" onClick={() => setEd({ nome: "", comissao_pct: 40, hora_abertura: "09:00", hora_fecho: "19:00", dias_trabalho: [1, 2, 3, 4, 5, 6], ativo: true })}>＋ Novo barbeiro</button>
+        <button className="btn primary" onClick={() => setEd({ nome: "", comissao_pct: 40, hora_abertura: "09:00", hora_fecho: "19:00", dias_trabalho: [1, 2, 3, 4, 5, 6], ativo: true })}><Plus size={15} strokeWidth={2.2} />Novo barbeiro</button>
       </div>
       <div className="grid g2">
         {barbeiros.map((b) => {
@@ -63,15 +64,15 @@ export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Bar
       <div className="sp" />
       <h2>Contas de acesso</h2>
       <p className="muted" style={{ marginBottom: 10 }}>Cada barbeiro cria a sua conta em <b>/entrar</b>. Aqui associa-a ao barbeiro correto para dar acesso ao painel.</p>
-      {contas.length === 0 ? <Empty>Sem contas pendentes ou de barbeiros.</Empty> : (
+      {contas.length === 0 ? <Empty icone={Users} sub="Os barbeiros criam a conta em /entrar.">Sem contas pendentes ou de barbeiros</Empty> : (
         <div className="col">{contas.map((c) => (
           <div className="card row wrap" key={c.id}>
             <div style={{ flex: 1, minWidth: 180 }}>
               <b>{c.nome || "(sem nome)"}</b>
               <div className="muted">{c.email}</div>
               <div className="muted">
-                {c.telefone ? <>📱 <a href={waLink(normTel(c.telefone))} target="_blank" rel="noreferrer">{c.telefone}</a></> : "Sem telemóvel"}
-                {" · "}{c.role === "pendente" ? "⏳ Pendente" : "✓ Barbeiro"}
+                {c.telefone ? <><Phone size={13} strokeWidth={1.9} /> <a href={waLink(normTel(c.telefone))} target="_blank" rel="noreferrer">{c.telefone}</a></> : "Sem telemóvel"}
+                {" · "}{c.role === "pendente" ? "Pendente" : "Barbeiro"}
               </div>
             </div>
             <select style={{ width: 220 }} value={c.barbeiro_id ?? ""} onChange={(e) => associar(c.id, e.target.value)}>
@@ -102,7 +103,7 @@ export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Bar
             })}
           </div>
           <label className="chk" style={{ marginBottom: 14 }}><input type="checkbox" checked={ed.ativo ?? true} onChange={(e) => setEd({ ...ed, ativo: e.target.checked })} /> Ativo (aparece para marcações)</label>
-          <button className="btn gold block" onClick={guardar}>Guardar</button>
+          <button className="btn primary block" onClick={guardar}>Guardar</button>
         </Modal>
       )}
     </div>
