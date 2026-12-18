@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useRealtime, useToast } from "@/lib/hooks";
 import type { Barbeiro, Promocao, Servico } from "@/lib/types";
-import { Spinner, Toast, TopBar } from "@/components/ui";
+import { SideNav, Spinner, Toast, TopBar } from "@/components/ui";
 import AgendaDia from "@/components/AgendaDia";
 import Financas from "@/components/dono/Financas";
 import Servicos from "@/components/dono/Servicos";
@@ -43,12 +43,11 @@ export default function PainelDono() {
   if (loading) return <Spinner />;
 
   return (
-    <>
+    <div className="shell">
+      <SideNav items={TABS} atual={tab} onChange={setTab} />
+      <div className="shell-main">
       <TopBar titulo="Painel do Dono"><button className="btn sm" onClick={sair}>Sair</button></TopBar>
       <div className="container">
-        <div className="tabs">
-          {TABS.map(([k, l]) => <button key={k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>)}
-        </div>
         {tab === "agenda" && <AgendaDia barbeiros={barbeiros} servicos={servicos} dono show={show} />}
         {tab === "fin" && <Financas barbeiros={barbeiros} show={show} />}
         {tab === "serv" && <Servicos servicos={servicos} recarregar={carregar} show={show} />}
@@ -58,7 +57,8 @@ export default function PainelDono() {
         {tab === "rel" && <Relatorios barbeiros={barbeiros} />}
         {tab === "cfg" && <Definicoes show={show} />}
       </div>
+      </div>
       <Toast toast={toast} />
-    </>
+    </div>
   );
 }

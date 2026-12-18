@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Bloqueio, Marcacao, Servico } from "@/lib/types";
-import { addDays, eur, fmtData, hhmm, hojeISO, isoDow } from "@/lib/utils";
+import { addDays, eur, fmtData, hhmm, hojeISO, isoDow, toMin } from "@/lib/utils";
 import { Empty, Estado, Field, Modal } from "./ui";
 import TelefoneInput from "./TelefoneInput";
 import { telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
@@ -56,6 +56,8 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const [modal, setModal] = useState<"encaixe" | "bloqueio" | null>(null);
   const [cfg, setCfg] = useState<Record<string, string>>({});
   const [enviados, setEnviados] = useState<string[]>([]);
+  const [modo, setModo] = useState<"cal" | "lista">("cal");   // só muda a apresentação de Hoje / Escolher data
+  const [aberta, setAberta] = useState<Marcacao | null>(null);
 
   useEffect(() => { setEnviados(lerEnviados()); }, []);
   const carregarCfg = useCallback(async () => {
@@ -145,6 +147,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const totalDia = linhas.filter((m) => m.estado === "concluido").reduce((t, m) => t + Number(m.preco), 0);
   const comissaoDia = linhas.reduce((t, m) => t + Number(m.comissao_valor), 0);
   const colunas = dono && (vista === "hoje" || vista === "data");
+  const calendario = modo === "cal" && (vista === "hoje" || vista === "data");
   const cp = { dono, barbeiros, onEstado: estado, nomeBarbearia: cfg.nome_barbearia || "Barbearia", enviados, onLembrar: lembrar };
 
   const filtros: [Vista, string, number | null][] = [
@@ -162,6 +165,12 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
           ))}
         </div>
         <div className="row">
+          {(vista === "hoje" || vista === "data") && (
+            <div className="seg" role="group" aria-label="Apresentação">
+              <button className={modo === "cal" ? "on" : ""} onClick={() => setModo("cal")}>▦ Calendário</button>
+              <button className={modo === "lista" ? "on" : ""} onClick={() => setModo("lista")}>☰ Lista</button>
+            </div>
+          )}
           <button className="btn gold sm" onClick={() => setModal("encaixe")}>＋ Encaixe</button>
           {dono && <button className="btn sm" onClick={() => setModal("bloqueio")}>⛔ Bloquear</button>}
         </div>
@@ -196,7 +205,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
               <h3>{cabecalho(d, hoje)}</h3>
               <span className="muted">{rows.length} {vista === "canceladas" ? "cancelada(s)" : "marcação(ões)"}</span>
             </div>
-            {bl.length > 0 && (
+            {bl.length > 0 && !calendario && (
               <div className="col" style={{ marginBottom: 10 }}>
                 {bl.map((b) => (
                   <div key={b.id} className="appt" style={{ borderColor: "var(--bad)" }}>
@@ -210,7 +219,9 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
                 ))}
               </div>
             )}
-            {colunas ? (
+            {calendario ? (
+              <CalendarioDia data={d} hoje={hoje} rows={rows} bloqs={bl} barbeiros={barbeiros.filter((b) => b.ativo)} onAbrir={setAberta} />
+            ) : colunas ? (
               <div className="grid g2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", alignItems: "start" }}>
                 {barbeiros.filter((b) => b.ativo).map((b) => {
                   const lista = rows.filter((m) => m.barbeiro_id === b.id);
@@ -231,6 +242,21 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
         );
       })}
 
+      {aberta && (
+        <Modal titulo={`${hhmm(aberta.hora_inicio)} · ${fmtData(aberta.data)}`} onClose={() => setAberta(null)}>
+          <Cartao m={aberta} {...cp} onEstado={(m, e) => { setAberta(null); estado(m, e); }} />
+        </Modal>
+      )}
+      {calendario && bloqs.some((b) => b.data === (vista === "data" ? data : hoje)) && dono && (
+        <div className="col" style={{ marginTop: 12 }}>
+          {bloqs.filter((b) => b.data === (vista === "data" ? data : hoje)).map((b) => (
+            <div key={b.id} className="row between muted">
+              <span>⛔ {hhmm(b.hora_inicio)}–{hhmm(b.hora_fim)} · {b.barbeiro_id ? barbeiros.find((x) => x.id === b.barbeiro_id)?.nome : "Todas as cadeiras"}{b.motivo ? ` · ${b.motivo}` : ""}</span>
+              <button className="btn sm bad" onClick={() => apagarBloqueio(b.id)}>Remover bloqueio</button>
+            </div>
+          ))}
+        </div>
+      )}
       {modal === "encaixe" && (
         <EncaixeModal ddiPadrao={cfg.ddi_padrao || "245"} barbeiros={barbeiros} servicos={servicos} dono={dono} data={vista === "data" ? data : hoje}
           onClose={() => setModal(null)} onSaved={() => { setModal(null); show("Encaixe adicionado"); carregar(); }} show={show} />
@@ -242,6 +268,67 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
     </div>
   );
 }
+
+const CORES = ["#CFE3D2", "#F3D6C2", "#CFDDF0", "#E8D5EE", "#F1E7B8", "#F2C9CF"];
+const PX_H = 64; // altura de cada hora
+
+function CalendarioDia({ data, hoje, rows, bloqs, barbeiros, onAbrir }: {
+  data: string; hoje: string; rows: Marcacao[]; bloqs: Bloqueio[]; barbeiros: Barbeiro[]; onAbrir: (m: Marcacao) => void;
+}) {
+  const ativos = rows.filter((m) => m.estado !== "cancelado");
+  let ini = 8, fim = 20;
+  for (const m of ativos) { ini = Math.min(ini, Math.floor(toMin(m.hora_inicio) / 60)); fim = Math.max(fim, Math.ceil((toMin(m.hora_inicio) + m.duracao_min) / 60)); }
+  const horas = Array.from({ length: fim - ini }, (_, i) => ini + i);
+  const [agora, setAgora] = useState<number | null>(null);
+  useEffect(() => {
+    const f = () => { const n = new Date(); setAgora(n.getHours() * 60 + n.getMinutes()); };
+    f(); const t = setInterval(f, 60000); return () => clearInterval(t);
+  }, []);
+  const topo = (min: number) => ((min - ini * 60) / 60) * PX_H;
+  const cols = barbeiros.length || 1;
+  return (
+    <div className="cal scroll-x">
+      <div className="cal-in" style={{ minWidth: 56 + cols * 150 }}>
+        <div className="cal-head" style={{ gridTemplateColumns: `56px repeat(${cols}, 1fr)` }}>
+          <div />
+          {barbeiros.map((b, i) => (
+            <div key={b.id} className="cal-who">
+              <span className="avatar sm" style={{ background: CORES[i % CORES.length] }}>{b.nome.slice(0, 1).toUpperCase()}</span>
+              <b>{b.nome.split(" ")[0]}</b>
+            </div>
+          ))}
+        </div>
+        <div className="cal-body" style={{ height: horas.length * PX_H, gridTemplateColumns: `56px repeat(${cols}, 1fr)` }}>
+          <div className="cal-hours">
+            {horas.map((h) => <div key={h} style={{ height: PX_H }}><span>{String(h).padStart(2, "0")}:00</span></div>)}
+          </div>
+          {barbeiros.map((b, i) => (
+            <div key={b.id} className="cal-col" style={{ backgroundSize: `100% ${PX_H}px` }}>
+              {bloqs.filter((x) => !x.barbeiro_id || x.barbeiro_id === b.id).map((x) => (
+                <div key={x.id} className="cal-block lock" style={{ top: topo(toMin(x.hora_inicio)), height: Math.max(24, topo(toMin(x.hora_fim)) - topo(toMin(x.hora_inicio))) }}>
+                  ⛔ {x.motivo || "Bloqueado"}
+                </div>
+              ))}
+              {ativos.filter((m) => m.barbeiro_id === b.id).map((m) => (
+                <button key={m.id} className={"cal-block" + (m.estado !== "marcado" ? " done" : "") + (m.duracao_min <= 45 ? " short" : "")}
+                  style={{ top: topo(toMin(m.hora_inicio)), height: Math.max(30, (m.duracao_min / 60) * PX_H - 3), background: CORES[i % CORES.length] }}
+                  onClick={() => onAbrir(m)} title="Abrir marcação">
+                  <small>{hhmm(m.hora_inicio)} – {fromMinHHMM(toMin(m.hora_inicio) + m.duracao_min)}{m.estado === "concluido" ? " ✓" : m.estado === "faltou" ? " ✕" : ""}</small>
+                  <b>{m.cliente_nome}</b>
+                  <span>{m.servico_nome}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+          {data === hoje && agora !== null && agora >= ini * 60 && agora <= fim * 60 && (
+            <div className="cal-now" style={{ top: topo(agora) }}><i /></div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+function fromMinHHMM(n: number) { return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; }
 
 function Cartao({ m, dono, barbeiros, onEstado, nomeBarbearia, enviados, onLembrar }: {
   m: Marcacao; dono: boolean; barbeiros: Barbeiro[]; onEstado: (m: Marcacao, e: Marcacao["estado"]) => void;

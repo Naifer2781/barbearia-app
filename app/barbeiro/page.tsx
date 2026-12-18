@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth, useRealtime, useToast } from "@/lib/hooks";
 import type { Barbeiro, Marcacao, Servico } from "@/lib/types";
 import { addDays, eur, hojeISO, parseISO, toISO } from "@/lib/utils";
-import { Spinner, Toast, TopBar } from "@/components/ui";
+import { SideNav, Spinner, Toast, TopBar } from "@/components/ui";
 import AgendaDia from "@/components/AgendaDia";
 
 export default function PainelBarbeiro() {
@@ -23,17 +23,16 @@ export default function PainelBarbeiro() {
   if (loading || !eu) return <Spinner />;
 
   return (
-    <>
+    <div className="shell">
+      <SideNav items={[["agenda", "📅 Agenda"], ["fat", "💰 Faturação"]] as const} atual={tab} onChange={setTab} />
+      <div className="shell-main">
       <TopBar titulo={`Olá, ${eu.nome.split(" ")[0]}`}><button className="btn sm" onClick={sair}>Sair</button></TopBar>
       <div className="container">
-        <div className="tabs">
-          <button className={"tab" + (tab === "agenda" ? " on" : "")} onClick={() => setTab("agenda")}>A minha agenda</button>
-          <button className={"tab" + (tab === "fat" ? " on" : "")} onClick={() => setTab("fat")}>Faturação & comissão</button>
-        </div>
         {tab === "agenda" ? <AgendaDia barbeiros={[eu]} servicos={servicos} dono={false} show={show} /> : <Faturacao eu={eu} />}
       </div>
+      </div>
       <Toast toast={toast} />
-    </>
+    </div>
   );
 }
 

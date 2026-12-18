@@ -49,6 +49,8 @@ export default function Entrar() {
 
   return (
     <div className="container narrow" style={{ paddingTop: 48 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/hero.svg" alt="" className="login-art" />
       <div className="brand" style={{ marginBottom: 20 }}><span className="logo">✂</span> Acesso da equipa</div>
       {pendente ? (
         <div className="card hl">

@@ -48,3 +48,21 @@ export function TopBar({ titulo, children }: { titulo: string; children?: ReactN
     </div></div>
   );
 }
+
+export function SideNav<K extends string>({ items, atual, onChange }: {
+  items: readonly (readonly [K, string])[]; atual: K; onChange: (k: K) => void;
+}) {
+  return (
+    <nav className="sidenav" aria-label="Navegação">
+      <div className="sn-logo"><span className="logo">✂</span></div>
+      {items.map(([k, l]) => {
+        const i = l.indexOf(" ");
+        return (
+          <button key={k} className={"sn-item" + (atual === k ? " on" : "")} onClick={() => onChange(k)} aria-current={atual === k ? "page" : undefined}>
+            <span className="ic">{l.slice(0, i)}</span><span className="lb">{l.slice(i + 1)}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

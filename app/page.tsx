@@ -79,9 +79,9 @@ export default function ClienteApp() {
         )}
 
         <div className="book-card">
-        <div className="tabs">
-          {([["marcar", "Marcar"], ["minhas", "As minhas marcações"], ["cartao", "Fidelidade"]] as const).map(([k, l]) => (
-            <button key={k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>
+        <div className="tabs appnav">
+          {([["marcar", "✂", "Marcar"], ["minhas", "📅", "Marcações"], ["cartao", "⭐", "Fidelidade"]] as const).map(([k, ic, l]) => (
+            <button key={k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}><span className="ic">{ic}</span><span className="lb">{l}</span></button>
           ))}
         </div>
 
