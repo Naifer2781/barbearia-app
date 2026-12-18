@@ -61,6 +61,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const [aberta, setAberta] = useState<Marcacao | null>(null);
 
   useEffect(() => { setEnviados(lerEnviados()); }, []);
+  useEffect(() => { if (window.innerWidth < 720) setModo("lista"); }, []);   // no telemóvel a lista é mais legível
   useEffect(() => {   // botões "+ Encaixe" e "Bloquear" da barra superior do painel do dono
     const a = () => setModal("encaixe"), b = () => dono && setModal("bloqueio");
     window.addEventListener("agenda:encaixe", a); window.addEventListener("agenda:bloqueio", b);
