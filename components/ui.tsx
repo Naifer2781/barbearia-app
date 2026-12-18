@@ -81,7 +81,7 @@ export function Stat({ l, v, icone: Icone, tom = "neutro", cor }: {
   );
 }
 
-export interface NavItem<K extends string> { k: K; label: string; icone: LucideIcon; grupo: string }
+export interface NavItem<K extends string> { k: K; label: string; icone: LucideIcon; grupo: string; badge?: number }
 
 /** Layout SaaS: sidebar fixa (desktop) / drawer (telemóvel) + topbar contextual. */
 export function PanelShell<K extends string>({ itens, atual, onChange, titulo, onSair, acoes, children }: {
@@ -105,10 +105,10 @@ export function PanelShell<K extends string>({ itens, atual, onChange, titulo, o
           {grupos.map((g) => (
             <div key={g} className="sb-group">
               <div className="sb-label">{g}</div>
-              {itens.filter((i) => i.grupo === g).map(({ k, label, icone: Icone }) => (
+              {itens.filter((i) => i.grupo === g).map(({ k, label, icone: Icone, badge }) => (
                 <button key={k} className={"sb-item" + (atual === k ? " on" : "")} aria-current={atual === k ? "page" : undefined}
                   onClick={() => { onChange(k); setAberto(false); }}>
-                  <Icone size={18} strokeWidth={1.8} /><span>{label}</span>
+                  <Icone size={18} strokeWidth={1.8} /><span>{label}</span>{!!badge && <em className="sb-badge" title="Contas por associar">{badge}</em>}
                 </button>
               ))}
             </div>
