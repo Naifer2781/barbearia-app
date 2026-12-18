@@ -4,19 +4,41 @@ import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Profile } from "@/lib/types";
 import { DIAS, hhmm, normTel, waLink } from "@/lib/utils";
-import { Phone, Plus, Users } from "lucide-react";
+import { Check, Copy, KeyRound, MessageCircle, Phone, Plus, UserCheck, Users } from "lucide-react";
 import { Empty, Field, Modal } from "../ui";
 
 export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Barbeiro[]; recarregar: () => void; show: (t: string, e?: boolean) => void }) {
   const [ed, setEd] = useState<Partial<Barbeiro> | null>(null);
   const [perfis, setPerfis] = useState<Profile[]>([]);
+  const [convites, setConvites] = useState<Record<string, string>>({});   // barbeiro_id -> código
+  const [loja, setLoja] = useState("a barbearia");
 
   const carregarPerfis = useCallback(async () => {
     const { data } = await supabase.from("profiles").select("*").order("criado_em");
     if (data) setPerfis(data as Profile[]);
   }, []);
-  useEffect(() => { carregarPerfis(); }, [carregarPerfis]);
-  useRealtime(["profiles"], carregarPerfis);
+  const carregarConvites = useCallback(async () => {
+    const { data } = await supabase.from("convites").select("codigo, barbeiro_id");
+    if (data) setConvites(Object.fromEntries(data.map((c: { codigo: string; barbeiro_id: string }) => [c.barbeiro_id, c.codigo])));
+  }, []);
+  useEffect(() => {
+    carregarPerfis(); carregarConvites();
+    supabase.from("configuracoes").select("valor").eq("chave", "nome_barbearia").maybeSingle().then(({ data }) => data?.valor && setLoja(data.valor));
+  }, [carregarPerfis, carregarConvites]);
+  useRealtime(["profiles"], () => { carregarPerfis(); carregarConvites(); });
+
+  const linkConvite = (codigo: string) => `${window.location.origin}/entrar?convite=${codigo}`;
+  async function convidar(b: Barbeiro) {
+    const { data, error } = await supabase.rpc("gerar_convite", { p_barbeiro: b.id });
+    if (error) return show(error.message, true);
+    setConvites((c) => ({ ...c, [b.id]: data as string }));
+    show("Convite gerado");
+  }
+  async function copiar(codigo: string) {
+    try { await navigator.clipboard.writeText(linkConvite(codigo)); show("Link copiado"); } catch { show(linkConvite(codigo)); }
+  }
+  const msgConvite = (b: Barbeiro, codigo: string) =>
+    `Olá ${b.nome.split(" ")[0]}! Foste convidado(a) para a equipa de ${loja}. Cria a tua conta aqui: ${linkConvite(codigo)} (código de convite: ${codigo})`;
 
   async function guardar() {
     if (!ed) return;
@@ -54,18 +76,41 @@ export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Bar
             <div className="card" key={b.id} style={{ opacity: b.ativo ? 1 : 0.55 }}>
               <div className="row between"><b>{b.nome}</b><span className="badge marcado">{Number(b.comissao_pct)}% comissão</span></div>
               <div className="muted">{hhmm(b.hora_abertura)}–{hhmm(b.hora_fecho)} · {b.dias_trabalho.map((d) => DIAS[d - 1]).join(", ")}</div>
-              <div className="muted">Login: {conta ? `${conta.nome ?? ""} ${conta.email ?? ""}`.trim() : "não associado"}</div>
-              <div className="row" style={{ marginTop: 8 }}><button className="btn sm" onClick={() => setEd(b)}>Editar</button></div>
+              <div className="acesso">
+                {conta ? (
+                  <>
+                    <span className="badge concluido"><UserCheck size={12} strokeWidth={2} /> Acesso ativo</span>
+                    <span className="muted">{`${conta.nome ?? ""} ${conta.email ?? ""}`.trim()}</span>
+                  </>
+                ) : convites[b.id] ? (
+                  <>
+                    <span className="badge faltou"><KeyRound size={12} strokeWidth={2} /> Convite por aceitar</span>
+                    <div className="codigo">{convites[b.id]}</div>
+                  </>
+                ) : <span className="badge"><KeyRound size={12} strokeWidth={2} /> Sem acesso</span>}
+              </div>
+              <div className="row wrap" style={{ marginTop: 10, gap: 6 }}>
+                <button className="btn sm" onClick={() => setEd(b)}>Editar</button>
+                {!conta && !convites[b.id] && <button className="btn sm primary" onClick={() => convidar(b)}><KeyRound size={14} strokeWidth={1.9} />Convidar</button>}
+                {!conta && convites[b.id] && (
+                  <>
+                    <a className="btn sm wa" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(msgConvite(b, convites[b.id]))}`}><MessageCircle size={14} strokeWidth={1.9} />WhatsApp</a>
+                    <button className="btn sm" onClick={() => copiar(convites[b.id])}><Copy size={14} strokeWidth={1.9} />Copiar link</button>
+                    <button className="btn sm" onClick={() => convidar(b)} title="Gera um novo código e invalida o anterior">Novo código</button>
+                  </>
+                )}
+                {conta && <button className="btn sm danger-o" onClick={() => confirm(`Retirar o acesso de ${b.nome}?`) && associar(conta.id, "")}>Retirar acesso</button>}
+              </div>
             </div>
           );
         })}
       </div>
 
       <div className="sp" />
-      <h2>Contas de acesso</h2>
-      <p className="muted" style={{ marginBottom: 10 }}>Cada barbeiro cria a sua conta em <b>/entrar</b>. Aqui associa-a ao barbeiro correto para dar acesso ao painel.</p>
-      {contas.length === 0 ? <Empty icone={Users} sub="Os barbeiros criam a conta em /entrar.">Sem contas pendentes ou de barbeiros</Empty> : (
-        <div className="col">{contas.map((c) => (
+      <h2>Contas por associar</h2>
+      <p className="muted" style={{ marginBottom: 10 }}>Para dar acesso a um barbeiro, usa <b>Convidar</b> no cartão dele: ao criar a conta com o código, fica logo ligado. Aqui só aparecem contas criadas <b>sem código</b>, que podes associar à mão.</p>
+      {contas.filter((c) => c.role === "pendente").length === 0 ? <Empty icone={Check} sub="Quando alguém criar conta sem código de convite, aparece aqui.">Nenhuma conta por associar</Empty> : (
+        <div className="col">{contas.filter((c) => c.role === "pendente").map((c) => (
           <div className="card row wrap" key={c.id}>
             <div style={{ flex: 1, minWidth: 180 }}>
               <b>{c.nome || "(sem nome)"}</b>

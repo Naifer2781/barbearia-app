@@ -149,21 +149,73 @@ $$;
 alter table public.profiles add column if not exists nome text;
 alter table public.profiles add column if not exists telefone text;
 
--- Primeiro utilizador registado passa a ser o DONO; os seguintes ficam "pendente"
--- até o dono os associar a um barbeiro (Painel do Dono > Equipa).
+-- Convites: o dono gera um código por barbeiro; quem criar conta com esse código
+-- fica logo ligado ao barbeiro (sem passo manual). O código é de uso único.
+create table if not exists public.convites (
+  codigo      text primary key,
+  barbeiro_id uuid not null unique references public.barbeiros(id) on delete cascade,
+  criado_em   timestamptz not null default now()
+);
+
+-- Primeiro utilizador registado passa a ser o DONO. Os seguintes ficam "barbeiro" se
+-- trouxerem um código de convite válido; caso contrário ficam "pendente" até o dono
+-- os associar a um barbeiro (Painel do Dono > Equipa).
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_conv public.convites%rowtype;
+  v_role text := 'pendente';
 begin
-  insert into public.profiles (id, email, nome, telefone, role)
+  if not exists (select 1 from public.profiles where role = 'owner') then
+    v_role := 'owner';
+  else
+    select * into v_conv from public.convites
+     where codigo = upper(regexp_replace(coalesce(new.raw_user_meta_data ->> 'convite', ''), '\s', '', 'g'));
+    if found then
+      v_role := 'barbeiro';
+      delete from public.convites where codigo = v_conv.codigo;
+    end if;
+  end if;
+  insert into public.profiles (id, email, nome, telefone, role, barbeiro_id)
   values (
     new.id, new.email,
     nullif(trim(new.raw_user_meta_data ->> 'nome'), ''),
     nullif(trim(new.raw_user_meta_data ->> 'telefone'), ''),
-    case when exists (select 1 from public.profiles where role = 'owner') then 'pendente' else 'owner' end
+    v_role,
+    case when v_role = 'barbeiro' then v_conv.barbeiro_id end
   )
   on conflict (id) do nothing;
   return new;
 end $$;
+
+-- Dono: gera (ou substitui) o código de convite de um barbeiro
+create or replace function public.gerar_convite(p_barbeiro uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  c text;
+  alfabeto constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';  -- sem 0/O/1/I
+  i int;
+begin
+  if not public.is_owner() then raise exception 'Apenas o dono pode gerar convites.'; end if;
+  if not exists (select 1 from public.barbeiros where id = p_barbeiro) then raise exception 'Barbeiro não encontrado.'; end if;
+  loop
+    c := '';
+    for i in 1..6 loop c := c || substr(alfabeto, 1 + floor(random() * 32)::int, 1); end loop;
+    exit when not exists (select 1 from public.convites where codigo = c);
+  end loop;
+  delete from public.convites where barbeiro_id = p_barbeiro;
+  insert into public.convites (codigo, barbeiro_id) values (c, p_barbeiro);
+  return c;
+end $$;
+
+-- Público: confirma um código e devolve o nome do barbeiro (null se inválido/usado)
+create or replace function public.validar_convite(p_codigo text)
+returns text language sql stable security definer set search_path = public as $$
+  select b.nome from public.convites c join public.barbeiros b on b.id = c.barbeiro_id
+   where c.codigo = upper(regexp_replace(coalesce(p_codigo, ''), '\s', '', 'g'));
+$$;
+grant execute on function public.validar_convite(text) to anon, authenticated;
+grant execute on function public.gerar_convite(uuid) to authenticated;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -426,6 +478,7 @@ alter table public.marcacoes     enable row level security;
 alter table public.bloqueios     enable row level security;
 alter table public.promocoes     enable row level security;
 alter table public.despesas      enable row level security;
+alter table public.convites      enable row level security;
 
 -- Remove políticas antigas (para poder re-executar)
 do $$
@@ -433,7 +486,7 @@ declare r record;
 begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public'
            and tablename in ('configuracoes','barbeiros','servicos','profiles','clientes',
-                             'marcacoes','bloqueios','promocoes','despesas')
+                             'marcacoes','bloqueios','promocoes','despesas','convites')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -481,9 +534,12 @@ create policy promo_owner  on public.promocoes for all using (public.is_owner())
 -- Despesas: só o dono
 create policy desp_owner on public.despesas for all using (public.is_owner()) with check (public.is_owner());
 
+-- Convites: só o dono vê e gere (o público só usa validar_convite)
+create policy conv_owner on public.convites for all using (public.is_owner()) with check (public.is_owner());
+
 -- Permissões de tabela
 revoke all on public.marcacoes, public.clientes, public.bloqueios, public.despesas,
-              public.profiles, public.barbeiros from anon;
+              public.profiles, public.barbeiros, public.convites from anon;
 grant select on public.servicos, public.promocoes, public.configuracoes to anon;
 grant select on public.barbeiros_publico to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;

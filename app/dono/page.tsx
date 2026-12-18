@@ -32,6 +32,7 @@ export default function PainelDono() {
   const [barbeiros, setBarbeiros] = useState<Barbeiro[]>([]);
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [promos, setPromos] = useState<Promocao[]>([]);
+  const [pendentes, setPendentes] = useState(0);
   const { toast, show } = useToast();
 
   const carregar = useCallback(async () => {
@@ -41,17 +42,19 @@ export default function PainelDono() {
       supabase.from("promocoes").select("*").order("criado_em", { ascending: false }),
     ]);
     if (b.data) setBarbeiros(b.data as Barbeiro[]);
+    const pc = await supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "pendente");
+    setPendentes(pc.count ?? 0);
     if (s.data) setServicos(s.data as Servico[]);
     if (p.data) setPromos(p.data as Promocao[]);
   }, []);
   useEffect(() => { if (!loading) carregar(); }, [loading, carregar]);
-  useRealtime(["barbeiros", "servicos", "promocoes"], carregar, 60000);
+  useRealtime(["barbeiros", "servicos", "promocoes", "profiles"], carregar, 60000);
 
   if (loading) return <Spinner />;
 
   return (
     <>
-      <PanelShell itens={TABS} atual={tab} onChange={setTab} titulo="Painel do Dono" onSair={sair}
+      <PanelShell itens={TABS.map((t) => (t.k === "equipa" ? { ...t, badge: pendentes } : t))} atual={tab} onChange={setTab} titulo="Painel do Dono" onSair={sair}
         acoes={tab === "agenda" ? (
           <>
             <button className="btn sm danger-o" onClick={() => window.dispatchEvent(new Event("agenda:bloqueio"))}><Ban size={15} strokeWidth={1.9} /><span className="hide-xs">Bloquear</span></button>

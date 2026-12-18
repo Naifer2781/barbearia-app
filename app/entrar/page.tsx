@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -16,6 +16,8 @@ export default function Entrar() {
   const [busy, setBusy] = useState(false);
   const [ver, setVer] = useState(false);
   const [pendente, setPendente] = useState(false);
+  const [convite, setConvite] = useState("");
+  const [conviteNome, setConviteNome] = useState<string | null>(null);   // barbeiro a que o código pertence
 
   async function destino() {
     const { data: s } = await supabase.auth.getSession();
@@ -26,6 +28,21 @@ export default function Entrar() {
     else setPendente(true);
   }
   useEffect(() => { destino(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {   // link de convite: /entrar?convite=CODIGO abre logo o "Criar conta"
+    const c = new URLSearchParams(window.location.search).get("convite");
+    if (c) { setConvite(c.toUpperCase()); setModo("criar"); }
+  }, []);
+  useEffect(() => {
+    const limpo = convite.replace(/\s/g, "");
+    if (limpo.length < 6) { setConviteNome(null); return; }
+    let vivo = true;
+    supabase.rpc("validar_convite", { p_codigo: limpo }).then(({ data }) => {
+      if (!vivo) return;
+      setConviteNome((data as string | null) ?? null);
+      if (data) setNome((n) => n || (data as string));
+    });
+    return () => { vivo = false; };
+  }, [convite]);
 
   async function submeter(e: React.FormEvent) {
     e.preventDefault();
@@ -37,9 +54,14 @@ export default function Entrar() {
     } else {
       if (nome.trim().length < 3) { setMsg({ t: "Indique o seu nome completo.", erro: true }); setBusy(false); return; }
       if (tel.replace(/\D/g, "").length < 9) { setMsg({ t: "Indique um número de telemóvel (WhatsApp) válido.", erro: true }); setBusy(false); return; }
+      const codigo = convite.replace(/\s/g, "").toUpperCase();
+      if (codigo) {
+        const { data: ok } = await supabase.rpc("validar_convite", { p_codigo: codigo });
+        if (!ok) { setMsg({ t: "Código de convite inválido ou já utilizado. Peça um novo ao dono.", erro: true }); setBusy(false); return; }
+      }
       const { data, error } = await supabase.auth.signUp({
         email, password: pass,
-        options: { data: { nome: nome.trim(), telefone: tel.trim() } },
+        options: { data: { nome: nome.trim(), telefone: tel.trim(), ...(codigo ? { convite: codigo } : {}) } },
       });
       if (error) setMsg({ t: error.message, erro: true });
       else if (!data.session) setMsg({ t: "Conta criada! Confirme o seu email (se pedido) e depois entre.", erro: false });
@@ -71,6 +93,11 @@ export default function Entrar() {
           </div>
           {modo === "criar" && (
             <>
+              <Field label="Código de convite (se o dono lhe enviou um)">
+                <input className="input" value={convite} onChange={(e) => setConvite(e.target.value.toUpperCase())} placeholder="Ex.: K7M2QX" maxLength={8} autoCapitalize="characters" style={{ letterSpacing: ".15em", fontWeight: 600 }} />
+              </Field>
+              {conviteNome && <p className="convite-ok"><Check size={14} strokeWidth={2.2} style={{ flex: "0 0 auto" }} /><span>Convite válido para <b>{conviteNome}</b>. Ao criar a conta ficas logo com acesso.</span></p>}
+              {convite.replace(/\s/g, "").length >= 6 && conviteNome === null && <p className="muted" style={{ color: "var(--bad)", marginBottom: 10 }}>Código inválido ou já utilizado.</p>}
               <Field label="Nome completo"><input className="input" required value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" /></Field>
               <Field label="Telemóvel (WhatsApp)"><input className="input" required value={tel} onChange={(e) => setTel(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="Ex.: 77 123 45 67" /></Field>
             </>
@@ -90,7 +117,7 @@ export default function Entrar() {
           </Field>
           {msg && <p style={{ color: msg.erro ? "var(--bad)" : "var(--ok)", marginBottom: 12 }}>{msg.t}</p>}
           <button className="btn primary block" disabled={busy}>{busy ? "Aguarde…" : modo === "entrar" ? "Entrar" : "Criar conta"}</button>
-          {modo === "criar" && <p className="muted" style={{ marginTop: 10 }}>A primeira conta criada torna-se o Dono. As seguintes ficam pendentes até o dono as associar a um barbeiro.</p>}
+          {modo === "criar" && <p className="muted" style={{ marginTop: 10 }}>A primeira conta criada torna-se o Dono. Quem usa um código de convite fica logo ligado ao seu barbeiro; sem código, a conta fica pendente até o dono a associar.</p>}
         </form>
       )}
       <p style={{ marginTop: 18 }}><a href="/" className="back"><ArrowLeft size={15} strokeWidth={1.9} />Voltar à app de marcações</a></p>
