@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Cliente } from "@/lib/types";
 import { addDays, downloadCSV, fmtData, hojeISO, waLink } from "@/lib/utils";
+import { Download, Search, UserRound } from "lucide-react";
 import { Empty } from "../ui";
 
 interface Visita { cliente_id: string | null; data: string }
@@ -60,10 +61,10 @@ export default function Clientes({ show }: { show: (t: string, e?: boolean) => v
             <button key={k} className={"tab" + (filtro === k ? " on" : "")} onClick={() => setFiltro(k)}>{l}</button>
           ))}
         </div>
-        <button className="btn sm" onClick={() => downloadCSV("clientes.csv", [["Nome", "Telefone", "Nascimento", "Visitas", "Última visita"], ...filtradas.map((c) => [c.nome, c.telefone ?? "", c.data_nascimento ?? "", c.visitas, c.ultima])])}>⬇ CSV</button>
+        <button className="btn sm" onClick={() => downloadCSV("clientes.csv", [["Nome", "Telefone", "Nascimento", "Visitas", "Última visita"], ...filtradas.map((c) => [c.nome, c.telefone ?? "", c.data_nascimento ?? "", c.visitas, c.ultima])])}><Download size={14} strokeWidth={1.9} />CSV</button>
       </div>
-      <input className="input" placeholder="Pesquisar por nome ou telefone…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12 }} />
-      {filtradas.length === 0 ? <Empty>Nenhum cliente neste filtro.</Empty> : (
+      <div className="search"><Search size={16} strokeWidth={1.9} /><input className="input" placeholder="Pesquisar por nome ou telefone…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      {filtradas.length === 0 ? <Empty icone={UserRound} sub="Experimente outro filtro ou pesquisa.">Nenhum cliente neste filtro</Empty> : (
         <div className="card scroll-x">
           <table className="tbl">
             <thead><tr><th>Cliente</th><th>Visitas</th><th>Última visita</th><th className="hide-sm">Nascimento</th><th /></tr></thead>

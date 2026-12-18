@@ -4,7 +4,8 @@ import { supabase } from "@/lib/supabase";
 import { useAuth, useRealtime, useToast } from "@/lib/hooks";
 import type { Barbeiro, Marcacao, Servico } from "@/lib/types";
 import { addDays, eur, hojeISO, parseISO, toISO } from "@/lib/utils";
-import { SideNav, Spinner, Toast, TopBar } from "@/components/ui";
+import { CalendarDays, LogOut, TrendingUp, Wallet } from "lucide-react";
+import { Empty, Spinner, Stat, Toast, TopBar } from "@/components/ui";
 import AgendaDia from "@/components/AgendaDia";
 
 export default function PainelBarbeiro() {
@@ -23,16 +24,19 @@ export default function PainelBarbeiro() {
   if (loading || !eu) return <Spinner />;
 
   return (
-    <div className="shell">
-      <SideNav items={[["agenda", "📅 Agenda"], ["fat", "💰 Faturação"]] as const} atual={tab} onChange={setTab} />
-      <div className="shell-main">
-      <TopBar titulo={`Olá, ${eu.nome.split(" ")[0]}`}><button className="btn sm" onClick={sair}>Sair</button></TopBar>
+    <>
+      <TopBar titulo={`Olá, ${eu.nome.split(" ")[0]}`} sub={new Date().toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" })}>
+        <button className="btn sm" onClick={sair}><LogOut size={15} strokeWidth={1.9} />Sair</button>
+      </TopBar>
       <div className="container">
+        <div className="seg lg" role="tablist">
+          <button role="tab" aria-selected={tab === "agenda"} className={tab === "agenda" ? "on" : ""} onClick={() => setTab("agenda")}>A minha agenda</button>
+          <button role="tab" aria-selected={tab === "fat"} className={tab === "fat" ? "on" : ""} onClick={() => setTab("fat")}>Faturação &amp; comissão</button>
+        </div>
         {tab === "agenda" ? <AgendaDia barbeiros={[eu]} servicos={servicos} dono={false} show={show} /> : <Faturacao eu={eu} />}
       </div>
-      </div>
       <Toast toast={toast} />
-    </div>
+    </>
   );
 }
 
@@ -59,23 +63,37 @@ function Faturacao({ eu }: { eu: Barbeiro }) {
 
   return (
     <div>
-      <div className="tabs" style={{ paddingTop: 0 }}>
+      <div className="tabs">
         {([["hoje", "Hoje"], ["semana", "Esta semana"], ["mes", "Este mês"]] as const).map(([k, l]) => (
           <button key={k} className={"tab" + (per === k ? " on" : "")} onClick={() => setPer(k)}>{l}</button>
         ))}
       </div>
-      <div className="grid g3" style={{ marginBottom: 16 }}>
-        <div className="stat"><div className="l">Cortes</div><div className="v">{lista.length}</div></div>
-        <div className="stat"><div className="l">Faturação</div><div className="v">{eur(fat)}</div></div>
-        <div className="stat"><div className="l">Comissão ({Number(eu.comissao_pct)}%)</div><div className="v gold">{eur(com)}</div></div>
+      <div className="kpis">
+        <Stat l="Cortes" v={lista.length} icone={CalendarDays} />
+        <Stat l="Faturação" v={eur(fat)} icone={Wallet} tom="verde" />
+        <Stat l={`Comissão (${Number(eu.comissao_pct)}%)`} v={eur(com)} icone={TrendingUp} tom="ambar" />
       </div>
+      {lista.length > 0 && (() => {
+        const porDia = new Map<string, number>();
+        for (const m of lista) porDia.set(m.data, (porDia.get(m.data) ?? 0) + Number(m.preco));
+        const dias = [...porDia.entries()].sort(); const max = Math.max(1, ...dias.map(([, v]) => v));
+        return (
+          <div className="card" style={{ marginBottom: 16 }}>
+            <h3 style={{ marginBottom: 12 }}>Faturação por dia</h3>
+            <div style={{ overflowX: "auto" }}><div style={{ minWidth: Math.max(dias.length * 26, 240) }}>
+              <div className="bars">{dias.map(([d, v]) => <div key={d} style={{ height: `${(v / max) * 100}%` }} title={`${d}: ${eur(v)}`} />)}</div>
+              <div className="barlbl">{dias.map(([d]) => <span key={d}>{Number(d.slice(8, 10))}</span>)}</div>
+            </div></div>
+          </div>
+        );
+      })()}
       <h3 style={{ marginBottom: 8 }}>Detalhe</h3>
-      {lista.length === 0 ? <div className="empty">Sem cortes concluídos neste período.</div> : (
+      {lista.length === 0 ? <Empty sub="Os cortes concluídos aparecem aqui.">Sem cortes concluídos neste período</Empty> : (
         <div className="card scroll-x">
           <table className="tbl">
             <thead><tr><th>Data</th><th>Cliente</th><th>Serviço</th><th>Valor</th><th>Comissão</th></tr></thead>
             <tbody>{lista.map((m) => (
-              <tr key={m.id}><td>{m.data.slice(5).split("-").reverse().join("/")} {m.hora_inicio.slice(0, 5)}</td><td>{m.cliente_nome}</td><td>{m.servico_nome}</td><td>{eur(m.preco)}</td><td className="gold">{eur(m.comissao_valor)}</td></tr>
+              <tr key={m.id}><td>{m.data.slice(5).split("-").reverse().join("/")} {m.hora_inicio.slice(0, 5)}</td><td>{m.cliente_nome}</td><td>{m.servico_nome}</td><td>{eur(m.preco)}</td><td className="amb">{eur(m.comissao_valor)}</td></tr>
             ))}</tbody>
           </table>
         </div>

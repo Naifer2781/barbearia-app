@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Barbearia — Marcações online",
   description: "Marque o seu corte online, consulte as suas marcações e o seu cartão de fidelidade.",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1a1918" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F6F4F0" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

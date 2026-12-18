@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useRealtime, useToast } from "@/lib/hooks";
 import type { Barbeiro, Promocao, Servico } from "@/lib/types";
-import { SideNav, Spinner, Toast, TopBar } from "@/components/ui";
+import { Ban, BarChart3, CalendarDays, Plus, Scissors, Settings, Tag, Users, UserRound, Wallet } from "lucide-react";
+import { NavItem, PanelShell, Spinner, Toast } from "@/components/ui";
 import AgendaDia from "@/components/AgendaDia";
 import Financas from "@/components/dono/Financas";
 import Servicos from "@/components/dono/Servicos";
@@ -14,10 +15,16 @@ import Relatorios from "@/components/dono/Relatorios";
 import Definicoes from "@/components/dono/Definicoes";
 
 const TABS = [
-  ["agenda", "📅 Agenda"], ["fin", "💶 Finanças"], ["serv", "✂ Serviços"], ["equipa", "👥 Equipa"],
-  ["cli", "📇 Clientes"], ["promo", "🏷 Promoções"], ["rel", "📊 Relatórios"], ["cfg", "⚙ Definições"],
-] as const;
-type Tab = (typeof TABS)[number][0];
+  { k: "agenda", label: "Agenda", icone: CalendarDays, grupo: "Operação" },
+  { k: "fin", label: "Finanças", icone: Wallet, grupo: "Operação" },
+  { k: "rel", label: "Relatórios", icone: BarChart3, grupo: "Operação" },
+  { k: "serv", label: "Serviços", icone: Scissors, grupo: "Gestão" },
+  { k: "equipa", label: "Equipa", icone: Users, grupo: "Gestão" },
+  { k: "cli", label: "Clientes", icone: UserRound, grupo: "Gestão" },
+  { k: "promo", label: "Promoções", icone: Tag, grupo: "Gestão" },
+  { k: "cfg", label: "Definições", icone: Settings, grupo: "Sistema" },
+] as const satisfies readonly NavItem<string>[];
+type Tab = (typeof TABS)[number]["k"];
 
 export default function PainelDono() {
   const { loading, sair } = useAuth("owner");
@@ -43,11 +50,14 @@ export default function PainelDono() {
   if (loading) return <Spinner />;
 
   return (
-    <div className="shell">
-      <SideNav items={TABS} atual={tab} onChange={setTab} />
-      <div className="shell-main">
-      <TopBar titulo="Painel do Dono"><button className="btn sm" onClick={sair}>Sair</button></TopBar>
-      <div className="container">
+    <>
+      <PanelShell itens={TABS} atual={tab} onChange={setTab} titulo="Painel do Dono" onSair={sair}
+        acoes={tab === "agenda" ? (
+          <>
+            <button className="btn sm danger-o" onClick={() => window.dispatchEvent(new Event("agenda:bloqueio"))}><Ban size={15} strokeWidth={1.9} /><span className="hide-xs">Bloquear</span></button>
+            <button className="btn sm primary" onClick={() => window.dispatchEvent(new Event("agenda:encaixe"))}><Plus size={15} strokeWidth={2.2} /><span>Encaixe</span></button>
+          </>
+        ) : null}>
         {tab === "agenda" && <AgendaDia barbeiros={barbeiros} servicos={servicos} dono show={show} />}
         {tab === "fin" && <Financas barbeiros={barbeiros} show={show} />}
         {tab === "serv" && <Servicos servicos={servicos} recarregar={carregar} show={show} />}
@@ -56,9 +66,8 @@ export default function PainelDono() {
         {tab === "promo" && <Promocoes promos={promos} servicos={servicos} recarregar={carregar} show={show} />}
         {tab === "rel" && <Relatorios barbeiros={barbeiros} />}
         {tab === "cfg" && <Definicoes show={show} />}
-      </div>
-      </div>
+      </PanelShell>
       <Toast toast={toast} />
-    </div>
+    </>
   );
 }

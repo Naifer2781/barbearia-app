@@ -1,8 +1,9 @@
 "use client";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { Field } from "@/components/ui";
+import { Field, Logo } from "@/components/ui";
 
 export default function Entrar() {
   const router = useRouter();
@@ -51,7 +52,7 @@ export default function Entrar() {
     <div className="container narrow" style={{ paddingTop: 48 }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/hero.svg" alt="" className="login-art" />
-      <div className="brand" style={{ marginBottom: 20 }}><span className="logo">✂</span> Acesso da equipa</div>
+      <div className="brand" style={{ marginBottom: 20 }}><Logo /><div className="bt"><span>Acesso da equipa</span></div></div>
       {pendente ? (
         <div className="card hl">
           <h2>À espera de aprovação</h2>
@@ -88,11 +89,11 @@ export default function Entrar() {
             </div>
           </Field>
           {msg && <p style={{ color: msg.erro ? "var(--bad)" : "var(--ok)", marginBottom: 12 }}>{msg.t}</p>}
-          <button className="btn gold block" disabled={busy}>{busy ? "Aguarde…" : modo === "entrar" ? "Entrar" : "Criar conta"}</button>
+          <button className="btn primary block" disabled={busy}>{busy ? "Aguarde…" : modo === "entrar" ? "Entrar" : "Criar conta"}</button>
           {modo === "criar" && <p className="muted" style={{ marginTop: 10 }}>A primeira conta criada torna-se o Dono. As seguintes ficam pendentes até o dono as associar a um barbeiro.</p>}
         </form>
       )}
-      <p style={{ marginTop: 18 }}><a href="/">← Voltar à app de marcações</a></p>
+      <p style={{ marginTop: 18 }}><a href="/" className="back"><ArrowLeft size={15} strokeWidth={1.9} />Voltar à app de marcações</a></p>
     </div>
   );
 }

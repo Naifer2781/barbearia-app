@@ -32,7 +32,7 @@ export default function Definicoes({ show }: { show: (t: string, e?: boolean) =>
     ], { onConflict: "chave" });
     setBusy(false);
     if (error) return show(error.message, true);
-    show("Definições guardadas ✓");
+    show("Definições guardadas");
   }
 
   return (
@@ -51,7 +51,7 @@ export default function Definicoes({ show }: { show: (t: string, e?: boolean) =>
         <Field label="Nome da barbearia (usado nas mensagens de lembrete)">
           <input className="input" value={nome} onChange={(e) => setNome(e.target.value)} />
         </Field>
-        <button className="btn gold" disabled={!pronto || busy} onClick={guardar}>Guardar definições</button>
+        <button className="btn primary" disabled={!pronto || busy} onClick={guardar}>Guardar definições</button>
       </div>
     </div>
   );
