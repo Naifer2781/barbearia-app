@@ -361,3 +361,32 @@ input[type=checkbox] { accent-color: var(--pri); width: 17px; height: 17px; }
 .stamps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0; }
 .stamp { aspect-ratio: 1; border-radius: 50%; border: 2px dashed rgba(255,255,255,.4); display: grid; place-items: center; color: #f6b86a; }
 .stamp.on { background: #fff; border: none; color: var(--pri); }
+
+/* ---------- ajustes de responsividade (telemóvel) ---------- */
+.row.wrap > div, .toolbar > * { min-width: 0; max-width: 100%; }
+.tabs { max-width: 100%; }
+html, body { overflow-x: hidden; }
+@media (max-width: 720px) {
+  .cal-block.short small { display: none; }
+  .cal-block { left: 3px; right: 3px; padding: 5px 7px; }
+  .container { padding: 14px 14px 40px; }
+  .modal { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .modal .row { flex-wrap: wrap; }
+  .tbl th, .tbl td { padding-left: 8px; padding-right: 8px; }
+}
+@media (max-width: 480px) {
+  .ctx-t small { display: none; }
+  .stat { padding: 14px 16px; } .stat .v { font-size: 1.4rem; }
+  .shop-card { padding: 16px; }
+  .hcard { padding: 12px; gap: 10px; }
+  .appt { padding: 12px 12px 12px 16px; gap: 10px; }
+  .btn { height: 38px; } .btn.sm { height: 34px; }
+  .input, select { font-size: 16px; }   /* evita zoom automático no iOS */
+}
+@media (max-width: 340px) {
+  .day { width: 48px; } .slots { grid-template-columns: repeat(3, 1fr); }
+  .stepper li em { font-size: .64rem; }
+}
+@media (max-width: 480px) { .seg.lg { display: flex; width: 100%; } .seg.lg button { flex: 1; padding: 0 6px; font-size: .8rem; min-width: 0; } }
+.muted, .appt b, .card b { overflow-wrap: anywhere; }
+select { max-width: 100%; }

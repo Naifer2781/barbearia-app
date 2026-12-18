@@ -75,7 +75,7 @@ export default function Equipa({ barbeiros, recarregar, show }: { barbeiros: Bar
                 {" · "}{c.role === "pendente" ? "Pendente" : "Barbeiro"}
               </div>
             </div>
-            <select style={{ width: 220 }} value={c.barbeiro_id ?? ""} onChange={(e) => associar(c.id, e.target.value)}>
+            <select style={{ width: 220, maxWidth: "100%" }} value={c.barbeiro_id ?? ""} onChange={(e) => associar(c.id, e.target.value)}>
               <option value="">— sem acesso —</option>
               {barbeiros.map((b) => <option key={b.id} value={b.id}>{b.nome}</option>)}
             </select>
