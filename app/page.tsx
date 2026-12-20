@@ -87,7 +87,7 @@ export default function ClienteApp() {
         <div className="book-card">
         <div className="seg lg full" role="tablist">
           {([["marcar", "Marcar", Scissors], ["minhas", "As minhas marcações", CalendarDays], ["cartao", "Fidelidade", Star]] as const).map(([k, l, Ic]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Ic size={15} strokeWidth={1.9} /><span>{l}</span></button>
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Ic size={15} strokeWidth={1.9} /><span className="lb-full">{l}</span><span className="lb-short">{l === "As minhas marcações" ? "Marcações" : l}</span></button>
           ))}
         </div>
 

@@ -407,3 +407,15 @@ select { max-width: 100%; }
 .passos li { display: flex; gap: 12px; align-items: flex-start; font-size: .92rem; }
 .passos li > span { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--pri-s); color: var(--pri); font-weight: 700; font-size: .8rem; }
 .sb-inst { margin-top: auto; padding: 8px 4px; } .sb-inst + .sb-out { margin-top: 0; }
+
+/* ---------- ajustes iPhone / ecrãs estreitos ---------- */
+.lb-short { display: none; }
+@media (max-width: 480px) {
+  .lb-full { display: none; } .lb-short { display: inline; }
+  .topbar .in { gap: 8px; }
+  .topbar .in > .row { gap: 6px; flex: 0 0 auto; }
+  .btn.inst { width: 36px; padding: 0; } .btn.inst .lbl-i { display: none; }
+  .topbar .btn.wa-o { padding: 0 10px; }
+  .brand .bt span { max-width: 38vw; }
+}
+@media (max-width: 480px) { .sb-inst .btn.inst { width: 100%; padding: 0 14px; } .sb-inst .btn.inst .lbl-i { display: inline; } }

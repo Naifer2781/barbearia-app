@@ -27,13 +27,13 @@ export default function InstalarApp({ className = "btn sm" }: { className?: stri
   if (instalada || (!evt && !ios)) return null;
   return (
     <>
-      <button className={className} onClick={async () => { if (evt) { await evt.prompt(); await evt.userChoice; setEvt(null); } else setAjuda(true); }}>
-        <Download size={15} strokeWidth={1.9} />Instalar
+      <button className={className + " inst"} aria-label="Instalar app" onClick={async () => { if (evt) { await evt.prompt(); await evt.userChoice; setEvt(null); } else setAjuda(true); }}>
+        <Download size={15} strokeWidth={1.9} /><span className="lbl-i">Instalar</span>
       </button>
       {ajuda && (
         <Modal titulo="Instalar no iPhone" onClose={() => setAjuda(false)}>
           <ol className="passos">
-            <li><span>1</span><div>Toque em <b>Partilhar</b> <Share size={15} strokeWidth={1.9} style={{ verticalAlign: "-2px" }} /> na barra do Safari.</div></li>
+            <li><span>1</span><div>Abra esta página no <b>Safari</b> (no Chrome do iPhone não é possível). Toque em <b>Partilhar</b> <Share size={15} strokeWidth={1.9} style={{ verticalAlign: "-2px" }} /> na barra do Safari.</div></li>
             <li><span>2</span><div>Escolha <b>Adicionar ao ecrã principal</b> <SquarePlus size={15} strokeWidth={1.9} style={{ verticalAlign: "-2px" }} />.</div></li>
             <li><span>3</span><div>Toque em <b>Adicionar</b>. A app fica no seu ecrã, como qualquer outra.</div></li>
           </ol>

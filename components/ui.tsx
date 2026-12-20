@@ -1,5 +1,6 @@
 "use client";
 import { ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Ban, CalendarCheck, Menu, Scissors, X, LogOut } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import InstalarApp from "./InstalarApp";
@@ -7,7 +8,11 @@ import InstalarApp from "./InstalarApp";
 export const ICON = { size: 16, strokeWidth: 1.9 } as const;
 
 export function Modal({ titulo, onClose, children }: { titulo: string; onClose: () => void; children: ReactNode }) {
-  return (
+  const [montado, setMontado] = useState(false);
+  useEffect(() => setMontado(true), []);
+  if (!montado) return null;
+  // Portal para o <body>: dentro de um cabeçalho com backdrop-filter o "fixed" ficava preso ao cabeçalho
+  return createPortal(
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-label={titulo}>
         <div className="row between" style={{ marginBottom: 16 }}>
@@ -16,7 +21,8 @@ export function Modal({ titulo, onClose, children }: { titulo: string; onClose: 
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
