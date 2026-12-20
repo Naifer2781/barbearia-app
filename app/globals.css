@@ -515,3 +515,9 @@ select { max-width: 100%; }
 .link { display: block; width: 100%; background: none; border: none; color: var(--pri); font-family: inherit; font-weight: 600; font-size: .88rem; cursor: pointer; padding: 12px 0 0; text-align: center; }
 .link.inline { display: inline; width: auto; padding: 0; }
 .menu-item.sair { color: var(--bad); } .menu-item.sair svg { color: var(--bad); } a.menu-item { text-decoration: none; }
+
+/* páginas legais */
+.legal h2 { font-size: 1.05rem; margin: 22px 0 8px; }
+.legal p, .legal li { font-size: .93rem; color: var(--t2); line-height: 1.65; }
+.legal ul { padding-left: 20px; margin: 6px 0; }
+.legal li { margin-bottom: 6px; }
