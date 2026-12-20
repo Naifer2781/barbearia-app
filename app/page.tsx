@@ -5,14 +5,16 @@ import { supabase } from "@/lib/supabase";
 import { useRealtime, useToast } from "@/lib/hooks";
 import type { BarbeiroPublico, Promocao, Servico } from "@/lib/types";
 import { addDays, descontoPara, eur, fmtData, fromMin, hhmm, hojeISO, isoDow, parseISO, toMin, waLink } from "@/lib/utils";
-import { ArrowLeft, ArrowRight, CalendarCheck, CalendarDays, Check, Clock, Gift, MapPin, MessageCircle, Scissors, Star, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, CalendarClock, CalendarDays, Check, Clock, Gift, MapPin, MessageCircle, Scissors, Star, UserRound } from "lucide-react";
 import { Empty, Estado, Field, Logo, Spinner, Toast, TopBar } from "@/components/ui";
 import TelefoneInput from "@/components/TelefoneInput";
+import InstalarApp from "@/components/InstalarApp";
+import RemarcarModal from "@/components/RemarcarModal";
 import { guardarTel, lerTelGuardado, telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
 
 interface MinhaMarcacao {
   id: string; data: string; hora_inicio: string; duracao_min: number; estado: string;
-  preco: number; servico_nome: string; barbeiro_nome: string;
+  preco: number; servico_nome: string; barbeiro_nome: string; barbeiro_id: string;
 }
 interface Cartao { nome: string | null; cortes: number; meta: number; progresso: number; gratis: number }
 type Cfg = Record<string, string>;
@@ -46,6 +48,7 @@ export default function ClienteApp() {
   return (
     <>
       <TopBar titulo={cfg.nome_barbearia || "Barbearia"}>
+        <InstalarApp />
         {cfg.whatsapp && <a className="btn sm wa-o" href={waLink(cfg.whatsapp, "Olá! ")} target="_blank" rel="noreferrer"><MessageCircle size={15} strokeWidth={1.9} />WhatsApp</a>}
       </TopBar>
 
@@ -342,6 +345,7 @@ function Minhas({ ddiPadrao, show }: { ddiPadrao: string; show: (t: string, erro
   const [tel, setTel] = useState<TelValue>(() => telInicial(ddiPadrao));
   const [lista, setLista] = useState<MinhaMarcacao[] | null>(null);
   const [telAtivo, setTelAtivo] = useState("");
+  const [remarcar, setRemarcar] = useState<MinhaMarcacao | null>(null);
 
   const buscar = useCallback(async (t: string) => {
     const { data, error } = await supabase.rpc("minhas_marcacoes", { p_telefone: t });
@@ -391,13 +395,19 @@ function Minhas({ ddiPadrao, show }: { ddiPadrao: string; show: (t: string, erro
                 <div className="muted"><UserRound size={13} strokeWidth={1.9} /> {m.barbeiro_nome} · {fmtData(m.data, true)}</div>
                 <div className="row between" style={{ marginTop: 10 }}>
                   <span className="preco">{eur(m.preco)}</span>
-                  {futura(m) && <button className="btn bad sm" onClick={() => cancelar(m.id)}>Cancelar</button>}
+                  {futura(m) && (
+                    <div className="row" style={{ gap: 6 }}>
+                      <button className="btn sm" onClick={() => setRemarcar(m)}><CalendarClock size={14} strokeWidth={1.9} />Remarcar</button>
+                      <button className="btn bad sm" onClick={() => cancelar(m.id)}>Cancelar</button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           ))}
         </div>
       ))}
+      {remarcar && <RemarcarModal m={remarcar} telefone={telAtivo} show={show} onClose={() => setRemarcar(null)} onDone={() => { setRemarcar(null); buscar(telAtivo); }} />}
     </div>
   );
 }
