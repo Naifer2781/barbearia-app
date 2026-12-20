@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Bloqueio, Marcacao, Servico } from "@/lib/types";
 import { addDays, eur, fmtData, hhmm, hojeISO, isoDow, toMin } from "@/lib/utils";
-import { Ban, CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, LayoutGrid, List, Phone, Plus, RotateCcw, TrendingUp, Wallet } from "lucide-react";
+import { Ban, CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, LayoutGrid, List, Phone, Plus, RotateCcw, Send, TrendingUp, Wallet } from "lucide-react";
 import { Empty, Estado, Field, Modal, Stat } from "./ui";
 import TelefoneInput from "./TelefoneInput";
 import { telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
@@ -28,7 +28,7 @@ function linkLembrete(m: Marcacao, barbeiro: string, barbearia: string) {
   return `https://wa.me/${(m.cliente_telefone ?? "").replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`;
 }
 
-type Vista = "proximas" | "hoje" | "data" | "canceladas";
+type Vista = "proximas" | "hoje" | "amanha" | "data" | "canceladas";
 
 const SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 function cabecalho(d: string, hoje: string) {
@@ -131,10 +131,13 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const ativasFuturas = futuras.filter((m) => m.estado !== "cancelado");
   const nProx = ativasFuturas.length;
   const nHoje = ativasFuturas.filter((m) => m.data === hoje).length;
+  const amanha = addDays(hoje, 1);
+  const doAmanha = ativasFuturas.filter((m) => m.data === amanha);
 
   const linhas: Marcacao[] =
     vista === "proximas" ? ativasFuturas
     : vista === "hoje" ? ativasFuturas.filter((m) => m.data === hoje)
+    : vista === "amanha" ? doAmanha
     : vista === "data" ? dia.filter((m) => m.estado !== "cancelado")
     : canc;
 
@@ -158,7 +161,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const cp = { dono, barbeiros, onEstado: estado, nomeBarbearia: cfg.nome_barbearia || "Barbearia", enviados, onLembrar: lembrar };
 
   const filtros: [Vista, string, number | null][] = [
-    ["proximas", "Próximas", nProx], ["hoje", "Hoje", nHoje], ["data", "Escolher data", nData], ["canceladas", "Canceladas", nCanc],
+    ["proximas", "Próximas", nProx], ["hoje", "Hoje", nHoje], ["amanha", "Amanhã", doAmanha.length], ["data", "Escolher data", nData], ["canceladas", "Canceladas", nCanc],
   ];
 
   return (
@@ -190,7 +193,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
         </div>
       )}
 
-      {vista !== "canceladas" && (
+      {vista !== "canceladas" && vista !== "amanha" && (
         <div className="kpis">
           <Stat l="Marcações" v={linhas.length} icone={CalendarDays} />
           <Stat l="Faturado" v={eur(totalDia)} icone={Wallet} tom="verde" />
@@ -201,6 +204,10 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
         <p className="muted" style={{ margin: "10px 0" }}>Todas as marcações canceladas, da mais recente para a mais antiga.</p>
       )}
 
+      {vista === "amanha" ? (
+        <LembretesLote rows={doAmanha} barbeiros={barbeiros} dono={dono} nomeBarbearia={cfg.nome_barbearia || "Barbearia"} enviados={enviados} onLembrar={lembrar}
+          onEncaixe={() => setModal("encaixe")} />
+      ) : (<>
       {grupos.length === 0 && <Empty icone={vista === "canceladas" ? Ban : CalendarCheck} sub={vista === "canceladas" ? "As marcações canceladas aparecem aqui." : "Quando entrares com um encaixe ou um cliente marcar, aparecerá aqui."}>{vista === "canceladas" ? "Sem marcações canceladas" : "Sem marcações"}</Empty>}
 
       {grupos.map(({ d, rows }) => {
@@ -252,6 +259,8 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
         );
       })}
 
+      </>)}
+
       {aberta && (
         <Modal titulo={`${hhmm(aberta.hora_inicio)} · ${fmtData(aberta.data)}`} onClose={() => setAberta(null)}>
           <Cartao m={aberta} {...cp} onEstado={(m, e) => { setAberta(null); estado(m, e); }} />
@@ -275,6 +284,61 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
         <BloqueioModal barbeiros={barbeiros} data={vista === "data" ? data : hoje}
           onClose={() => setModal(null)} onSaved={() => { setModal(null); show("Horário bloqueado"); carregar(); }} show={show} />
       )}
+    </div>
+  );
+}
+
+/** Lembretes do dia seguinte, todos de uma vez: um botão de WhatsApp por cliente e "Enviar próximo". */
+function LembretesLote({ rows, barbeiros, dono, nomeBarbearia, enviados, onLembrar, onEncaixe }: {
+  rows: Marcacao[]; barbeiros: Barbeiro[]; dono: boolean; nomeBarbearia: string; enviados: string[]; onLembrar: (id: string) => void; onEncaixe: () => void;
+}) {
+  const lista = [...rows].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
+  const comTel = lista.filter((m) => m.cliente_telefone);
+  const feitos = comTel.filter((m) => enviados.includes(m.id)).length;
+  const proximo = comTel.find((m) => !enviados.includes(m.id));
+  const nomeB = (m: Marcacao) => barbeiros.find((b) => b.id === m.barbeiro_id)?.nome ?? "";
+  const abrir = (m: Marcacao) => { onLembrar(m.id); window.open(linkLembrete(m, nomeB(m), nomeBarbearia), "_blank", "noopener,noreferrer"); };
+
+  if (lista.length === 0) {
+    return (
+      <Empty icone={CalendarCheck} sub="Quando houver marcações para amanhã, podes lembrá-las todas aqui."
+        acao={<button className="btn sm primary" onClick={onEncaixe}><Plus size={15} strokeWidth={2.2} />Encaixe</button>}>
+        Sem marcações para amanhã
+      </Empty>
+    );
+  }
+  return (
+    <div className="lote">
+      <div className="card lote-head">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>Lembretes para amanhã</b>
+          <div className="muted">{feitos} de {comTel.length} enviados</div>
+          <div className="prog"><i style={{ width: `${comTel.length ? (feitos / comTel.length) * 100 : 0}%` }} /></div>
+        </div>
+        {proximo
+          ? <button className="btn wa" onClick={() => abrir(proximo)}><Send size={15} strokeWidth={1.9} />Enviar próximo</button>
+          : comTel.length > 0 && <span className="badge concluido"><Check size={12} strokeWidth={2.4} /> Todos enviados</span>}
+      </div>
+      <div className="col" style={{ marginTop: 10 }}>
+        {lista.map((m) => {
+          const ok = enviados.includes(m.id);
+          return (
+            <div key={m.id} className={"appt lote-row marcado" + (ok ? " enviado" : "")}>
+              <div className="t">{hhmm(m.hora_inicio)}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <b className="nm">{m.cliente_nome}</b>
+                <div className="muted">{m.servico_nome}{dono && nomeB(m) ? ` · ${nomeB(m)}` : ""}</div>
+              </div>
+              {m.cliente_telefone ? (
+                <a className={"btn sm " + (ok ? "" : "wa")} href={linkLembrete(m, nomeB(m), nomeBarbearia)} target="_blank" rel="noopener noreferrer" onClick={() => onLembrar(m.id)}>
+                  {ok ? <><Check size={14} strokeWidth={2.4} />Enviado</> : <>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.94L0 24l6.35-1.66a11.9 11.9 0 0 0 5.69 1.45h.01c6.54 0 11.88-5.34 11.88-11.89 0-3.18-1.24-6.17-3.41-8.42z" /></svg>Lembrar</>}
+                </a>
+              ) : <span className="muted">Sem telemóvel</span>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

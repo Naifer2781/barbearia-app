@@ -427,3 +427,12 @@ select { max-width: 100%; }
 .card, .appt, .hcard { min-width: 0; max-width: 100%; }
 .mm-d b { white-space: nowrap; } .mm-d small { display: block; white-space: nowrap; }
 .mm-d small { font-size: .68rem; }
+
+/* lembretes em lote (Amanhã) */
+.lote-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.prog { height: 6px; background: var(--bg2); border-radius: 999px; margin-top: 8px; overflow: hidden; max-width: 320px; }
+.prog i { display: block; height: 100%; background: var(--wa); border-radius: 999px; transition: width .3s; }
+.lote-row { align-items: center; }
+.lote-row .t { padding-top: 0; }
+.lote-row.enviado { background: #fcfbf9; }
+.lote-row.enviado::before { background: var(--wa); }
