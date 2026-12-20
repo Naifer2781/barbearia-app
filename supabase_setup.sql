@@ -164,6 +164,17 @@ create table if not exists public.convites (
   criado_em   timestamptz not null default now()
 );
 
+-- Dispositivos da equipa que ativaram os avisos de nova marcação (notificações push)
+create table if not exists public.push_subs (
+  id        uuid primary key default gen_random_uuid(),
+  user_id   uuid not null references auth.users(id) on delete cascade,
+  endpoint  text not null unique,
+  p256dh    text not null,
+  auth      text not null,
+  criado_em timestamptz not null default now()
+);
+alter table public.marcacoes add column if not exists aviso_enviado_em timestamptz;
+
 -- Primeiro utilizador registado passa a ser o DONO. Os seguintes ficam "barbeiro" se
 -- trouxerem um código de convite válido; caso contrário ficam "pendente" até o dono
 -- os associar a um barbeiro (Painel do Dono > Equipa).
@@ -490,6 +501,34 @@ begin
   update public.marcacoes set data = p_data, hora_inicio = p_hora where id = m.id;
 end $$;
 
+-- Avisos de nova marcação: devolve (uma única vez, nos 10 min seguintes à marcação) o texto do aviso
+-- e os dispositivos do dono e do barbeiro dessa marcação. É chamada pelo servidor da app (/api/notificar).
+create or replace function public.avisos_da_marcacao(p_id uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  m public.marcacoes%rowtype;
+  b text;
+  subs json;
+begin
+  select * into m from public.marcacoes
+   where id = p_id and aviso_enviado_em is null and encaixe = false and estado = 'marcado'
+     and criado_em > now() - interval '10 minutes';
+  if not found then return null; end if;
+  update public.marcacoes set aviso_enviado_em = now() where id = m.id;
+  select nome into b from public.barbeiros where id = m.barbeiro_id;
+  select coalesce(json_agg(json_build_object('endpoint', ps.endpoint, 'p256dh', ps.p256dh, 'auth', ps.auth)), '[]'::json)
+    into subs
+    from public.push_subs ps
+    join public.profiles pr on pr.id = ps.user_id
+   where pr.role = 'owner' or (pr.role = 'barbeiro' and pr.barbeiro_id = m.barbeiro_id);
+  return json_build_object(
+    'titulo', 'Nova marcação',
+    'corpo', m.cliente_nome || ' · ' || coalesce(m.servico_nome, 'Serviço') || ' · '
+             || to_char(m.data, 'DD/MM') || ' às ' || to_char(m.hora_inicio, 'HH24:MI') || ' · ' || coalesce(b, ''),
+    'subs', subs);
+end $$;
+grant execute on function public.avisos_da_marcacao(uuid) to anon, authenticated;
+
 -- Cartão de fidelidade digital
 create or replace function public.cartao_fidelidade(p_telefone text)
 returns json language plpgsql stable security definer set search_path = public as $$
@@ -533,6 +572,7 @@ alter table public.bloqueios     enable row level security;
 alter table public.promocoes     enable row level security;
 alter table public.despesas      enable row level security;
 alter table public.convites      enable row level security;
+alter table public.push_subs     enable row level security;
 
 -- Remove políticas antigas (para poder re-executar)
 do $$
@@ -540,7 +580,7 @@ declare r record;
 begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public'
            and tablename in ('configuracoes','barbeiros','servicos','profiles','clientes',
-                             'marcacoes','bloqueios','promocoes','despesas','convites')
+                             'marcacoes','bloqueios','promocoes','despesas','convites','push_subs')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -591,9 +631,12 @@ create policy desp_owner on public.despesas for all using (public.is_owner()) wi
 -- Convites: só o dono vê e gere (o público só usa validar_convite)
 create policy conv_owner on public.convites for all using (public.is_owner()) with check (public.is_owner());
 
+-- Dispositivos de avisos: cada utilizador gere só os seus
+create policy push_own on public.push_subs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
 -- Permissões de tabela
 revoke all on public.marcacoes, public.clientes, public.bloqueios, public.despesas,
-              public.profiles, public.barbeiros, public.convites from anon;
+              public.profiles, public.barbeiros, public.convites, public.push_subs from anon;
 grant select on public.servicos, public.promocoes, public.configuracoes to anon;
 grant select on public.barbeiros_publico to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;

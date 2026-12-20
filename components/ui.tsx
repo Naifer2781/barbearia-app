@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Ban, CalendarCheck, Menu, Scissors, X, LogOut } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import InstalarApp from "./InstalarApp";
+import AvisosApp from "./AvisosApp";
 
 export const ICON = { size: 16, strokeWidth: 1.9 } as const;
 
@@ -91,9 +92,9 @@ export function Stat({ l, v, icone: Icone, tom = "neutro", cor }: {
 export interface NavItem<K extends string> { k: K; label: string; icone: LucideIcon; grupo: string; badge?: number }
 
 /** Layout SaaS: sidebar fixa (desktop) / drawer (telemóvel) + topbar contextual. */
-export function PanelShell<K extends string>({ itens, atual, onChange, titulo, onSair, acoes, children }: {
+export function PanelShell<K extends string>({ itens, atual, onChange, titulo, onSair, acoes, show, children }: {
   itens: readonly NavItem<K>[]; atual: K; onChange: (k: K) => void; titulo: string; onSair: () => void;
-  acoes?: ReactNode; children: ReactNode;
+  acoes?: ReactNode; show?: (t: string, erro?: boolean) => void; children: ReactNode;
 }) {
   const [aberto, setAberto] = useState(false);
   useEffect(() => { document.body.style.overflow = aberto ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [aberto]);
@@ -121,7 +122,7 @@ export function PanelShell<K extends string>({ itens, atual, onChange, titulo, o
             </div>
           ))}
         </nav>
-        <div className="sb-inst"><InstalarApp className="btn sm block" /></div>
+        <div className="sb-inst">{show && <AvisosApp show={show} className="btn sm block inst" />}<InstalarApp className="btn sm block" /></div>
         <button className="sb-item sb-out" onClick={onSair}><LogOut size={18} strokeWidth={1.8} /><span>Sair</span></button>
       </aside>
       <div className="shell-main">

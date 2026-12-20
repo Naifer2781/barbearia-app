@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRealtime } from "@/lib/hooks";
 import type { Barbeiro, Bloqueio, Marcacao, Servico } from "@/lib/types";
@@ -15,6 +15,19 @@ interface Props {
   servicos: Servico[];
   dono: boolean;
   show: (t: string, erro?: boolean) => void;
+}
+
+/** Aviso dentro da app (toast + som + vibração) quando entra uma marcação nova com a agenda aberta. */
+function avisarNovas(novas: Marcacao[], show: (t: string, erro?: boolean) => void) {
+  const m = novas[0];
+  show(novas.length === 1 ? `Nova marcação: ${m.cliente_nome} · ${hhmm(m.hora_inicio)} · ${fmtData(m.data)}` : `${novas.length} novas marcações`);
+  try { navigator.vibrate?.([120, 60, 120]); } catch {}
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const c = new Ctx(); const o = c.createOscillator(); const g = c.createGain();
+    o.type = "sine"; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.15, c.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.35); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.36);
+  } catch {}
 }
 
 const CHAVE_LEMBRETES = "lembretes_enviados";
@@ -60,6 +73,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const [enviados, setEnviados] = useState<string[]>([]);
   const [modo, setModo] = useState<"cal" | "lista">("cal");   // só muda a apresentação de Hoje / Escolher data
   const [aberta, setAberta] = useState<Marcacao | null>(null);
+  const conhecidas = useRef<Set<string> | null>(null);   // para avisar quando entra uma marcação nova
   const [pagando, setPagando] = useState<Marcacao | null>(null);   // "Como pagou?" ao concluir
 
   useEffect(() => { setEnviados(lerEnviados()); }, []);
@@ -92,7 +106,15 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
       supabase.from("marcacoes").select("id", { count: "exact", head: true }).eq("estado", "cancelado"),
       supabase.from("marcacoes").select("id", { count: "exact", head: true }).eq("data", data).neq("estado", "cancelado"),
     ]);
-    if (f.data) setFuturas(f.data as Marcacao[]);
+    if (f.data) {
+      const rows = f.data as Marcacao[];
+      if (conhecidas.current) {
+        const novas = rows.filter((r) => !conhecidas.current!.has(r.id) && r.estado === "marcado" && !r.encaixe);
+        if (novas.length) avisarNovas(novas, show);
+      }
+      conhecidas.current = new Set(rows.map((r) => r.id));
+      setFuturas(rows);
+    }
     setNCanc(cc.count ?? 0);
     setNData(cd.count ?? 0);
     if (vista === "data") {
