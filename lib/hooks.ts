@@ -43,7 +43,7 @@ export function useAuth(papel: "owner" | "barbeiro") {
       const { data } = await supabase.from("profiles").select("*").eq("id", s.session.user.id).maybeSingle();
       if (!vivo) return;
       if (!data || data.role === "pendente") { router.replace("/entrar"); return; }
-      if (data.role !== papel) { router.replace(data.role === "owner" ? "/dono" : "/barbeiro"); return; }
+      if (data.role !== papel) { router.replace(data.role === "owner" ? "/dono" : data.role === "barbeiro" ? "/barbeiro" : "/"); return; }
       setProfile(data as Profile);
       setLoading(false);
     }

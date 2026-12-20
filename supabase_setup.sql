@@ -47,6 +47,17 @@ create table if not exists public.profiles (
   criado_em   timestamptz not null default now()
 );
 
+-- Tipo de conta: owner | barbeiro | pendente (equipa por associar) | cliente (clientes da app)
+do $$
+declare c text;
+begin
+  for c in select conname from pg_constraint
+            where conrelid = 'public.profiles'::regclass and contype = 'c' and pg_get_constraintdef(oid) ilike '%role%'
+  loop execute format('alter table public.profiles drop constraint %I', c); end loop;
+  alter table public.profiles add constraint profiles_role_chk
+    check (role in ('owner','barbeiro','pendente','cliente'));
+end $$;
+
 create table if not exists public.clientes (
   id              uuid primary key default gen_random_uuid(),
   nome            text not null,
@@ -83,6 +94,9 @@ do $$ begin
     check (cancelado_por is null or cancelado_por in ('cliente','barbeiro','dono'));
 exception when duplicate_object then null;
 end $$;
+-- Conta do cliente que fez a marcação (marcações feitas com login)
+alter table public.marcacoes add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists marcacoes_user_idx on public.marcacoes (user_id);
 -- Forma de pagamento (preenchida ao concluir o atendimento)
 alter table public.marcacoes add column if not exists pagamento text;
 do $$ begin
@@ -175,30 +189,36 @@ create table if not exists public.push_subs (
 );
 alter table public.marcacoes add column if not exists aviso_enviado_em timestamptz;
 
--- Primeiro utilizador registado passa a ser o DONO. Os seguintes ficam "barbeiro" se
--- trouxerem um código de convite válido; caso contrário ficam "pendente" até o dono
--- os associar a um barbeiro (Painel do Dono > Equipa).
+-- Contas novas:
+--  * quem se regista pela página da equipa (tipo "equipa"): o primeiro vira DONO; os seguintes ficam
+--    "barbeiro" se trouxerem um código de convite válido, ou "pendente" até o dono os associar;
+--  * qualquer outra conta (clientes: email ou Google) fica "cliente".
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
   v_conv public.convites%rowtype;
-  v_role text := 'pendente';
+  v_role text := 'cliente';
+  v_tipo text := coalesce(new.raw_user_meta_data ->> 'tipo', '');
 begin
-  if not exists (select 1 from public.profiles where role = 'owner') then
-    v_role := 'owner';
-  else
-    select * into v_conv from public.convites
-     where codigo = upper(regexp_replace(coalesce(new.raw_user_meta_data ->> 'convite', ''), '\s', '', 'g'));
-    if found then
-      v_role := 'barbeiro';
-      delete from public.convites where codigo = v_conv.codigo;
+  if v_tipo = 'equipa' then
+    if not exists (select 1 from public.profiles where role = 'owner') then
+      v_role := 'owner';
+    else
+      v_role := 'pendente';
+      select * into v_conv from public.convites
+       where codigo = upper(regexp_replace(coalesce(new.raw_user_meta_data ->> 'convite', ''), '\s', '', 'g'));
+      if found then
+        v_role := 'barbeiro';
+        delete from public.convites where codigo = v_conv.codigo;
+      end if;
     end if;
   end if;
   insert into public.profiles (id, email, nome, telefone, role, barbeiro_id)
   values (
     new.id, new.email,
-    nullif(trim(new.raw_user_meta_data ->> 'nome'), ''),
-    nullif(trim(new.raw_user_meta_data ->> 'telefone'), ''),
+    coalesce(nullif(trim(new.raw_user_meta_data ->> 'nome'), ''), nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+             nullif(trim(new.raw_user_meta_data ->> 'name'), '')),
+    public.norm_tel(new.raw_user_meta_data ->> 'telefone'),
     v_role,
     case when v_role = 'barbeiro' then v_conv.barbeiro_id end
   )
@@ -288,7 +308,8 @@ begin
       returning id into cid;
       new.cliente_id := cid;
     end if;
-  elsif tg_op = 'UPDATE' and auth.uid() is not null and not public.is_owner() then
+  elsif tg_op = 'UPDATE' and auth.uid() is not null and not public.is_owner()
+        and coalesce(current_setting('app.remarcar', true), '') <> 'on' then
     -- barbeiros só podem alterar o estado (concluído / faltou / ...)
     new.preco          := old.preco;
     new.desconto_pct   := old.desconto_pct;
@@ -361,6 +382,9 @@ declare
   ini int := public.mins(p_hora);
   novo uuid;
 begin
+  if auth.uid() is null then
+    raise exception 'Inicie sessão para marcar.';
+  end if;
   if p_nome is null or length(trim(p_nome)) < 2 then
     raise exception 'Indique o seu nome.';
   end if;
@@ -408,10 +432,10 @@ begin
 
   insert into public.marcacoes
     (cliente_nome, cliente_telefone, barbeiro_id, servico_id, data, hora_inicio,
-     duracao_min, preco, desconto_pct)
+     duracao_min, preco, desconto_pct, user_id)
   values
     (trim(p_nome), tel, p_barbeiro, p_servico, p_data, p_hora,
-     s.duracao_min, round(s.preco * (1 - disc / 100), 0), disc)
+     s.duracao_min, round(s.preco * (1 - disc / 100), 0), disc, auth.uid())
   returning id into novo;
 
   update public.clientes
@@ -421,9 +445,14 @@ begin
   return novo;
 end $$;
 
--- Marcações de um cliente (identificado pelo WhatsApp)
-drop function if exists public.minhas_marcacoes(text);   -- muda as colunas devolvidas (+ barbeiro_id)
-create or replace function public.minhas_marcacoes(p_telefone text)
+-- Funções antigas (identificavam o cliente só pelo WhatsApp) — substituídas pelas versões com conta
+drop function if exists public.minhas_marcacoes(text);
+drop function if exists public.cancelar_marcacao(uuid, text);
+drop function if exists public.remarcar_marcacao(uuid, text, date, time);
+drop function if exists public.cartao_fidelidade(text);
+
+-- Marcações da conta com sessão iniciada
+create or replace function public.minhas_marcacoes()
 returns table (
   id uuid, data date, hora_inicio time, duracao_min int, estado text,
   preco numeric, servico_nome text, barbeiro_nome text, barbeiro_id uuid
@@ -433,14 +462,14 @@ language sql stable security definer set search_path = public as $$
          coalesce(m.servico_nome, 'Serviço'), b.nome, m.barbeiro_id
   from public.marcacoes m
   join public.barbeiros b on b.id = m.barbeiro_id
-  where m.cliente_telefone = public.norm_tel(p_telefone)
+  where m.user_id = auth.uid()
     and m.data >= (now() at time zone 'Europe/Lisbon')::date - 60
   order by m.data desc, m.hora_inicio desc
   limit 50;
 $$;
 
 -- Cancelamento pelo próprio cliente
-create or replace function public.cancelar_marcacao(p_id uuid, p_telefone text)
+create or replace function public.cancelar_marcacao(p_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   hoje date := (now() at time zone 'Europe/Lisbon')::date;
@@ -450,7 +479,7 @@ begin
   update public.marcacoes
      set estado = 'cancelado'
    where id = p_id
-     and cliente_telefone = public.norm_tel(p_telefone)
+     and user_id = auth.uid()
      and estado = 'marcado'
      and (data > hoje or (data = hoje and hora_inicio > agora));
   if not found then
@@ -459,7 +488,7 @@ begin
 end $$;
 
 -- Remarcação pelo próprio cliente: muda data/hora, mantém barbeiro, serviço e preço
-create or replace function public.remarcar_marcacao(p_id uuid, p_telefone text, p_data date, p_hora time)
+create or replace function public.remarcar_marcacao(p_id uuid, p_data date, p_hora time)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   m public.marcacoes%rowtype;
@@ -469,7 +498,7 @@ declare
   ini int := public.mins(p_hora);
 begin
   select * into m from public.marcacoes
-   where id = p_id and cliente_telefone = public.norm_tel(p_telefone) and estado = 'marcado'
+   where id = p_id and user_id = auth.uid() and estado = 'marcado'
      and (data > hoje or (data = hoje and hora_inicio > agora));
   if not found then raise exception 'Não foi possível remarcar esta marcação.'; end if;
 
@@ -498,7 +527,20 @@ begin
     raise exception 'Esse horário acabou de ser ocupado. Escolha outro.';
   end if;
 
+  perform set_config('app.remarcar', 'on', true);   -- só dentro desta função: deixa o trigger aceitar a nova data/hora
   update public.marcacoes set data = p_data, hora_inicio = p_hora where id = m.id;
+  perform set_config('app.remarcar', '', true);
+end $$;
+
+-- O cliente atualiza o seu próprio nome e WhatsApp (nunca o tipo de conta)
+create or replace function public.atualizar_perfil(p_nome text, p_telefone text)
+returns void language plpgsql security definer set search_path = public as $$
+declare tel text := public.norm_tel(p_telefone);
+begin
+  if auth.uid() is null then raise exception 'Inicie sessão.'; end if;
+  if p_nome is null or length(trim(p_nome)) < 2 then raise exception 'Indique o seu nome.'; end if;
+  if tel is null or length(tel) < 9 then raise exception 'Indique um número de WhatsApp válido.'; end if;
+  update public.profiles set nome = trim(p_nome), telefone = tel where id = auth.uid();
 end $$;
 
 -- Avisos de nova marcação: devolve (uma única vez, nos 10 min seguintes à marcação) o texto do aviso
@@ -529,29 +571,40 @@ begin
 end $$;
 grant execute on function public.avisos_da_marcacao(uuid) to anon, authenticated;
 
--- Cartão de fidelidade digital
-create or replace function public.cartao_fidelidade(p_telefone text)
+-- Cartão de fidelidade digital da conta com sessão iniciada: conta os cortes concluídos feitos com a conta
+-- e os registados pela barbearia para o mesmo WhatsApp que ainda não estavam ligados a nenhuma conta.
+create or replace function public.cartao_fidelidade()
 returns json language plpgsql stable security definer set search_path = public as $$
 declare
-  tel text := public.norm_tel(p_telefone);
+  p public.profiles%rowtype;
   meta int := coalesce((select valor::int from public.configuracoes where chave = 'cortes_brinde'), 10);
   n int;
-  nm text;
 begin
-  select count(*) into n from public.marcacoes where cliente_telefone = tel and estado = 'concluido';
-  select nome into nm from public.clientes where telefone = tel;
+  select * into p from public.profiles where id = auth.uid();
+  if not found then raise exception 'Inicie sessão.'; end if;
+  select count(*) into n from public.marcacoes
+   where estado = 'concluido'
+     and (user_id = p.id or (user_id is null and p.telefone is not null and cliente_telefone = p.telefone));
   return json_build_object(
-    'nome', nm, 'cortes', n, 'meta', meta,
+    'nome', p.nome, 'cortes', n, 'meta', meta,
     'progresso', n % meta, 'gratis', n / meta
   );
 end $$;
 
 grant execute on function public.horarios_ocupados(uuid, date) to anon, authenticated;
-grant execute on function public.criar_marcacao(uuid, uuid, date, time, text, text, date) to anon, authenticated;
-grant execute on function public.minhas_marcacoes(text) to anon, authenticated;
-grant execute on function public.cancelar_marcacao(uuid, text) to anon, authenticated;
-grant execute on function public.remarcar_marcacao(uuid, text, date, time) to anon, authenticated;
-grant execute on function public.cartao_fidelidade(text) to anon, authenticated;
+-- Funções da conta do cliente: só com sessão iniciada (o "public" também tem de perder o acesso, senão o anon herda-o)
+revoke execute on function public.criar_marcacao(uuid, uuid, date, time, text, text, date) from public, anon;
+revoke execute on function public.minhas_marcacoes() from public, anon;
+revoke execute on function public.cancelar_marcacao(uuid) from public, anon;
+revoke execute on function public.remarcar_marcacao(uuid, date, time) from public, anon;
+revoke execute on function public.atualizar_perfil(text, text) from public, anon;
+revoke execute on function public.cartao_fidelidade() from public, anon;
+grant execute on function public.criar_marcacao(uuid, uuid, date, time, text, text, date) to authenticated;
+grant execute on function public.minhas_marcacoes() to authenticated;
+grant execute on function public.cancelar_marcacao(uuid) to authenticated;
+grant execute on function public.remarcar_marcacao(uuid, date, time) to authenticated;
+grant execute on function public.atualizar_perfil(text, text) to authenticated;
+grant execute on function public.cartao_fidelidade() to authenticated;
 
 -- Vista pública dos barbeiros (sem comissões)
 create or replace view public.barbeiros_publico as

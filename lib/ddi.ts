@@ -68,3 +68,12 @@ export function guardarTel(v: TelValue) {
     localStorage.setItem(CHAVES.numero, v.numero);
   } catch {}
 }
+
+/** Converte um número internacional guardado (ex.: 245955123456) de volta em indicativo + número local. */
+export function parseTel(final: string | null | undefined, ddiPadrao?: string | null): TelValue {
+  const d = soDigitos(final || "");
+  if (!d) return telInicial(ddiPadrao);
+  const conhecido = [...DDIS].sort((a, b) => b.code.length - a.code.length).find((x) => d.startsWith(x.code));
+  if (conhecido) return { ddi: conhecido.code, outro: "", numero: d.slice(conhecido.code.length) };
+  return { ddi: "outro", outro: d.slice(0, 3), numero: d.slice(3) };
+}

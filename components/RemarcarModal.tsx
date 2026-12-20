@@ -11,8 +11,8 @@ export interface MarcacaoRemarcavel {
 }
 
 /** O cliente escolhe um novo dia/hora com o mesmo barbeiro e serviço; o servidor valida tudo. */
-export default function RemarcarModal({ m, telefone, onClose, onDone, show }: {
-  m: MarcacaoRemarcavel; telefone: string; onClose: () => void; onDone: () => void; show: (t: string, erro?: boolean) => void;
+export default function RemarcarModal({ m, onClose, onDone, show }: {
+  m: MarcacaoRemarcavel; onClose: () => void; onDone: () => void; show: (t: string, erro?: boolean) => void;
 }) {
   const [barbeiro, setBarbeiro] = useState<BarbeiroPublico | null>(null);
   const [data, setData] = useState("");
@@ -57,7 +57,7 @@ export default function RemarcarModal({ m, telefone, onClose, onDone, show }: {
 
   async function confirmar() {
     setBusy(true);
-    const { error } = await supabase.rpc("remarcar_marcacao", { p_id: m.id, p_telefone: telefone, p_data: data, p_hora: hora });
+    const { error } = await supabase.rpc("remarcar_marcacao", { p_id: m.id, p_data: data, p_hora: hora });
     setBusy(false);
     if (error) { show(error.message, true); setHora(""); supabase.rpc("horarios_ocupados", { p_barbeiro: m.barbeiro_id, p_data: data }).then(({ data: r }) => setOcupados((r as { hora_inicio: string; duracao_min: number }[]) || [])); return; }
     show("Marcação remarcada");
