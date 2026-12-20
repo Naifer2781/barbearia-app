@@ -21,6 +21,7 @@ export interface Marcacao {
   data: string; hora_inicio: string; duracao_min: number; preco: number;
   desconto_pct: number; comissao_pct: number; comissao_valor: number;
   estado: Estado; encaixe: boolean; cancelado_por: "cliente" | "barbeiro" | "dono" | null;
+  pagamento?: "dinheiro" | "orange_money" | "mtn_money" | "outro" | null;
 }
 export interface Bloqueio {
   id: string; barbeiro_id: string | null; data: string;

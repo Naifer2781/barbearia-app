@@ -6,6 +6,7 @@ import type { Barbeiro, Despesa, Marcacao } from "@/lib/types";
 import { eur, hojeISO } from "@/lib/utils";
 import { Percent, Plus, Receipt, Trash2, TrendingUp, Wallet } from "lucide-react";
 import { Empty, Field, Stat } from "../ui";
+import { METODOS, rotuloPagamento } from "@/lib/pagamento";
 import { SeletorPeriodo, usePeriodo } from "./periodo";
 
 const CATEGORIAS = ["Renda", "Produtos", "Salários", "Água/Luz/Internet", "Marketing", "Manutenção", "Outros"];
@@ -56,7 +57,24 @@ export default function Financas({ barbeiros, show }: { barbeiros: Barbeiro[]; s
         <Stat l="Lucro" v={eur(lucro)} icone={TrendingUp} tom={lucro >= 0 ? "verde" : "vermelho"} cor={lucro >= 0 ? "var(--ok)" : "var(--bad)"} />
       </div>
 
-      <h3 style={{ marginBottom: 8 }}>Por barbeiro</h3>
+      <h3 style={{ marginBottom: 8 }}>Por forma de pagamento</h3>
+      <div className="metodos-res">
+        {[...METODOS.map((m) => ({ k: m.k as string | null, label: m.label, Ic: m.icone })), { k: null, label: "Não indicado", Ic: Receipt }].map(({ k, label, Ic }) => {
+          const l = marcs.filter((m) => (m.pagamento ?? null) === k);
+          const v = l.reduce((t, m) => t + Number(m.preco), 0);
+          if (k === null && l.length === 0) return null;
+          return (
+            <div className="card mres" key={label}>
+              <span className="si neutro"><Ic size={17} strokeWidth={1.9} /></span>
+              <div className="l">{label}</div>
+              <div className="v">{eur(v)}</div>
+              <div className="muted">{l.length} atendimento(s){fat > 0 ? ` · ${Math.round((v / fat) * 100)}%` : ""}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      <h3 style={{ marginBottom: 8, marginTop: 20 }}>Por barbeiro</h3>
       <div className="card scroll-x" style={{ marginBottom: 20 }}>
         <table className="tbl">
           <thead><tr><th>Barbeiro</th><th>Cortes</th><th>Faturação</th><th>Comissão</th><th>Fica na casa</th></tr></thead>
