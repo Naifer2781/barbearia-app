@@ -392,11 +392,11 @@ function Minhas({ ddiPadrao, show }: { ddiPadrao: string; show: (t: string, erro
               <div className="mm-d"><b>{hhmm(m.hora_inicio)}</b><small>{fmtData(m.data)}</small></div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="row between" style={{ gap: 8 }}><b>{m.servico_nome}</b><Estado e={m.estado} /></div>
-                <div className="muted"><UserRound size={13} strokeWidth={1.9} /> {m.barbeiro_nome} · {fmtData(m.data, true)}</div>
-                <div className="row between" style={{ marginTop: 10 }}>
+                <div className="muted"><UserRound size={13} strokeWidth={1.9} /> {m.barbeiro_nome} · {m.duracao_min} min</div>
+                <div className="mm-foot">
                   <span className="preco">{eur(m.preco)}</span>
                   {futura(m) && (
-                    <div className="row" style={{ gap: 6 }}>
+                    <div className="mm-acoes">
                       <button className="btn sm" onClick={() => setRemarcar(m)}><CalendarClock size={14} strokeWidth={1.9} />Remarcar</button>
                       <button className="btn bad sm" onClick={() => cancelar(m.id)}>Cancelar</button>
                     </div>
