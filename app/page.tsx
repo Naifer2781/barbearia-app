@@ -8,7 +8,7 @@ import { addDays, descontoPara, eur, fmtData, fromMin, hhmm, hojeISO, isoDow, pa
 import { ArrowLeft, ArrowRight, CalendarCheck, CalendarClock, CalendarDays, Check, Clock, Gift, MapPin, MessageCircle, Scissors, Star, UserRound } from "lucide-react";
 import { Empty, Estado, Field, Logo, Spinner, Toast, TopBar } from "@/components/ui";
 import TelefoneInput from "@/components/TelefoneInput";
-import InstalarApp from "@/components/InstalarApp";
+import MenuConta from "@/components/MenuConta";
 import RemarcarModal from "@/components/RemarcarModal";
 import { guardarTel, lerTelGuardado, telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
 
@@ -48,15 +48,16 @@ export default function ClienteApp() {
   return (
     <>
       <TopBar titulo={cfg.nome_barbearia || "Barbearia"}>
-        <InstalarApp />
-        {cfg.whatsapp && <a className="btn sm wa-o" href={waLink(cfg.whatsapp, "Olá! ")} target="_blank" rel="noreferrer"><MessageCircle size={15} strokeWidth={1.9} />WhatsApp</a>}
+        {cfg.whatsapp && <a className="btn sm wa-o wa-top" href={waLink(cfg.whatsapp, "Olá! ")} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={15} strokeWidth={1.9} /><span className="lbl-w">WhatsApp</span></a>}
+        <MenuConta ddiPadrao={cfg.ddi_padrao || "245"} onIr={setTab} show={show} />
       </TopBar>
 
       <div className="banner-img">
         <Image src="/capa-barbearia.jpg" alt="Barbeiro a cortar o cabelo de um cliente na barbearia" fill priority sizes="100vw" className="cover-img" />
       </div>
 
-      <div className="sheet" id="reservar">
+      <div className={"sheet" + (tab === "marcar" ? "" : " sec")} id="reservar">
+        {tab === "marcar" && <>
         <div className="shop-card">
         <span className="tag"><i />Marcações online</span>
         <h1 className="shop-name">{cfg.nome_barbearia || "Barbearia"}</h1>
@@ -83,14 +84,14 @@ export default function ClienteApp() {
             ))}
           </div>
         )}
+        <ProximaMarcacao ddiPadrao={cfg.ddi_padrao || "245"} onVer={() => setTab("minhas")} />
+        </>}
+
+        {tab !== "marcar" && (
+          <button className="voltar" onClick={() => setTab("marcar")}><ArrowLeft size={16} strokeWidth={1.9} />Voltar a marcar</button>
+        )}
 
         <div className="book-card">
-        <div className="seg lg full" role="tablist">
-          {([["marcar", "Marcar", Scissors], ["minhas", "As minhas marcações", CalendarDays], ["cartao", "Fidelidade", Star]] as const).map(([k, l, Ic]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Ic size={15} strokeWidth={1.9} /><span className="lb-full">{l}</span><span className="lb-short">{l === "As minhas marcações" ? "Marcações" : l}</span></button>
-          ))}
-        </div>
-
         {loading ? <Spinner /> : tab === "marcar" ? (
           <Marcar ddiPadrao={cfg.ddi_padrao || "245"} servicos={servicos} barbeiros={barbeiros} promos={promos} show={show} irMinhas={() => setTab("minhas")} />
         ) : tab === "minhas" ? (
@@ -102,6 +103,29 @@ export default function ClienteApp() {
       </div>
       <Toast toast={toast} />
     </>
+  );
+}
+
+/** Cartão "A sua próxima marcação" (usa o WhatsApp guardado neste telemóvel). */
+function ProximaMarcacao({ ddiPadrao, onVer }: { ddiPadrao: string; onVer: () => void }) {
+  const [m, setM] = useState<MinhaMarcacao | null>(null);
+  useEffect(() => {
+    const t = lerTelGuardado(ddiPadrao);
+    if (!t || !telefoneValido(t)) return;
+    supabase.rpc("minhas_marcacoes", { p_telefone: telefoneFinal(t) }).then(({ data }) => {
+      const hoje = hojeISO(); const agora = new Date().toTimeString().slice(0, 5);
+      const lista = ((data as MinhaMarcacao[]) || []).filter((x) => x.estado === "marcado" && (x.data > hoje || (x.data === hoje && hhmm(x.hora_inicio) > agora)));
+      lista.sort((a, b) => (a.data + a.hora_inicio).localeCompare(b.data + b.hora_inicio));
+      setM(lista[0] ?? null);
+    });
+  }, [ddiPadrao]);
+  if (!m) return null;
+  return (
+    <button className="proxima" onClick={onVer}>
+      <span className="proxima-ic"><CalendarClock size={18} strokeWidth={1.9} /></span>
+      <span className="proxima-t"><small>A sua próxima marcação</small><b>{m.servico_nome} · {fmtData(m.data)} às {hhmm(m.hora_inicio)}</b><em>com {m.barbeiro_nome}</em></span>
+      <ArrowRight size={16} strokeWidth={1.9} />
+    </button>
   );
 }
 
