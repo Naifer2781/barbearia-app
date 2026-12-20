@@ -22,3 +22,8 @@ npm install
 npm run dev     # http://localhost:3000
 npm run build
 ```
+
+## Avisos de nova marcação (push)
+O dono e o barbeiro carregam em **Ativar avisos** (barra lateral do dono / topo do barbeiro) e passam a receber uma notificação por cada marcação nova do cliente.
+Para funcionar, define na Vercel a variável **`VAPID_PRIVATE_KEY`** (a chave pública já está no código) e volta a publicar. No iPhone a app tem de estar instalada no ecrã principal.
+Com a agenda aberta, o aviso aparece também dentro da app (mensagem + som + vibração).

@@ -185,13 +185,15 @@ function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
 
   async function confirmar() {
     setEnviando(true);
-    const { error } = await supabase.rpc("criar_marcacao", {
+    const { data: novoId, error } = await supabase.rpc("criar_marcacao", {
       p_servico: servicoId, p_barbeiro: barbeiroId, p_data: data, p_hora: hora,
       p_nome: nome, p_telefone: telefoneFinal(tel), p_nascimento: nasc || null,
     });
     setEnviando(false);
     if (error) { show(error.message, true); carregarOcupados(); if (/ocupado|passou/.test(error.message)) setStep(3); return; }
     perfil.guardar(nome, tel);
+    // avisa o dono e o barbeiro (push); falhar aqui nunca atrapalha a marcação
+    if (novoId) fetch("/api/notificar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: novoId }), keepalive: true }).catch(() => {});
     setFeito(true);
   }
 

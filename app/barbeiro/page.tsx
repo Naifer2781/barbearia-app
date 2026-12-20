@@ -7,6 +7,7 @@ import { addDays, eur, hojeISO, parseISO, toISO } from "@/lib/utils";
 import { CalendarDays, LogOut, TrendingUp, Wallet } from "lucide-react";
 import { rotuloPagamento } from "@/lib/pagamento";
 import InstalarApp from "@/components/InstalarApp";
+import AvisosApp from "@/components/AvisosApp";
 import { Empty, Spinner, Stat, Toast, TopBar } from "@/components/ui";
 import AgendaDia from "@/components/AgendaDia";
 
@@ -28,6 +29,7 @@ export default function PainelBarbeiro() {
   return (
     <>
       <TopBar titulo={`Olá, ${eu.nome.split(" ")[0]}`} sub={new Date().toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" })}>
+        <AvisosApp show={show} />
         <InstalarApp />
         <button className="btn sm" onClick={sair}><LogOut size={15} strokeWidth={1.9} />Sair</button>
       </TopBar>

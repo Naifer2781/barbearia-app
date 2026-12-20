@@ -54,7 +54,7 @@ export default function PainelDono() {
 
   return (
     <>
-      <PanelShell itens={TABS.map((t) => (t.k === "equipa" ? { ...t, badge: pendentes } : t))} atual={tab} onChange={setTab} titulo="Painel do Dono" onSair={sair}
+      <PanelShell itens={TABS.map((t) => (t.k === "equipa" ? { ...t, badge: pendentes } : t))} atual={tab} onChange={setTab} titulo="Painel do Dono" onSair={sair} show={show}
         acoes={tab === "agenda" ? (
           <>
             <button className="btn sm danger-o" onClick={() => window.dispatchEvent(new Event("agenda:bloqueio"))}><Ban size={15} strokeWidth={1.9} /><span className="hide-xs">Bloquear</span></button>

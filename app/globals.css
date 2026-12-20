@@ -449,3 +449,5 @@ select { max-width: 100%; }
 .mres { position: relative; padding: 14px 16px; }
 .mres .l { font-size: .72rem; color: var(--t2); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding-right: 44px; }
 .mres .v { font-size: 1.25rem; font-weight: 700; margin: 4px 0 2px; }
+.sb-inst { display: flex; flex-direction: column; gap: 6px; }
+.btn.on-aviso { color: var(--pri); border-color: #cfe5df; background: var(--pri-s); }
