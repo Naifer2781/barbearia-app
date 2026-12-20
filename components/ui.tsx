@@ -5,6 +5,7 @@ import { Ban, CalendarCheck, Menu, Scissors, X, LogOut } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import InstalarApp from "./InstalarApp";
 import AvisosApp from "./AvisosApp";
+import TemaSelect from "./TemaSelect";
 
 export const ICON = { size: 16, strokeWidth: 1.9 } as const;
 
@@ -122,7 +123,7 @@ export function PanelShell<K extends string>({ itens, atual, onChange, titulo, o
             </div>
           ))}
         </nav>
-        <div className="sb-inst">{show && <AvisosApp show={show} className="btn sm block inst" />}<InstalarApp className="btn sm block" /></div>
+        <div className="sb-inst"><TemaSelect compacto />{show && <AvisosApp show={show} className="btn sm block inst" />}<InstalarApp className="btn sm block" /></div>
         <button className="sb-item sb-out" onClick={onSair}><LogOut size={18} strokeWidth={1.8} /><span>Sair</span></button>
       </aside>
       <div className="shell-main">
