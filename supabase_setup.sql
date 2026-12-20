@@ -402,14 +402,15 @@ begin
 end $$;
 
 -- Marcações de um cliente (identificado pelo WhatsApp)
+drop function if exists public.minhas_marcacoes(text);   -- muda as colunas devolvidas (+ barbeiro_id)
 create or replace function public.minhas_marcacoes(p_telefone text)
 returns table (
   id uuid, data date, hora_inicio time, duracao_min int, estado text,
-  preco numeric, servico_nome text, barbeiro_nome text
+  preco numeric, servico_nome text, barbeiro_nome text, barbeiro_id uuid
 )
 language sql stable security definer set search_path = public as $$
   select m.id, m.data, m.hora_inicio, m.duracao_min, m.estado, m.preco,
-         coalesce(m.servico_nome, 'Serviço'), b.nome
+         coalesce(m.servico_nome, 'Serviço'), b.nome, m.barbeiro_id
   from public.marcacoes m
   join public.barbeiros b on b.id = m.barbeiro_id
   where m.cliente_telefone = public.norm_tel(p_telefone)
@@ -437,6 +438,49 @@ begin
   end if;
 end $$;
 
+-- Remarcação pelo próprio cliente: muda data/hora, mantém barbeiro, serviço e preço
+create or replace function public.remarcar_marcacao(p_id uuid, p_telefone text, p_data date, p_hora time)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  m public.marcacoes%rowtype;
+  b public.barbeiros%rowtype;
+  hoje date := (now() at time zone 'Europe/Lisbon')::date;
+  agora time := (now() at time zone 'Europe/Lisbon')::time;
+  ini int := public.mins(p_hora);
+begin
+  select * into m from public.marcacoes
+   where id = p_id and cliente_telefone = public.norm_tel(p_telefone) and estado = 'marcado'
+     and (data > hoje or (data = hoje and hora_inicio > agora));
+  if not found then raise exception 'Não foi possível remarcar esta marcação.'; end if;
+
+  select * into b from public.barbeiros where id = m.barbeiro_id and ativo;
+  if not found then raise exception 'Barbeiro indisponível.'; end if;
+
+  if p_data = m.data and p_hora = m.hora_inicio then raise exception 'Escolha um horário diferente do atual.'; end if;
+  if p_data < hoje or (p_data = hoje and p_hora <= agora) then raise exception 'Esse horário já passou.'; end if;
+  if not (extract(isodow from p_data)::int = any (b.dias_trabalho)) then raise exception 'O barbeiro não trabalha nesse dia.'; end if;
+  if ini < public.mins(b.hora_abertura) or ini + m.duracao_min > public.mins(b.hora_fecho) then
+    raise exception 'Horário fora do período de funcionamento.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext(m.barbeiro_id::text || p_data::text));
+
+  if exists (
+       select 1 from public.marcacoes x
+        where x.barbeiro_id = m.barbeiro_id and x.data = p_data and x.id <> m.id
+          and x.estado in ('marcado','concluido')
+          and public.mins(x.hora_inicio) < ini + m.duracao_min and ini < public.mins(x.hora_inicio) + x.duracao_min)
+     or exists (
+       select 1 from public.bloqueios k
+        where (k.barbeiro_id is null or k.barbeiro_id = m.barbeiro_id) and k.data = p_data
+          and public.mins(k.hora_inicio) < ini + m.duracao_min and ini < public.mins(k.hora_fim))
+  then
+    raise exception 'Esse horário acabou de ser ocupado. Escolha outro.';
+  end if;
+
+  update public.marcacoes set data = p_data, hora_inicio = p_hora where id = m.id;
+end $$;
+
 -- Cartão de fidelidade digital
 create or replace function public.cartao_fidelidade(p_telefone text)
 returns json language plpgsql stable security definer set search_path = public as $$
@@ -458,6 +502,7 @@ grant execute on function public.horarios_ocupados(uuid, date) to anon, authenti
 grant execute on function public.criar_marcacao(uuid, uuid, date, time, text, text, date) to anon, authenticated;
 grant execute on function public.minhas_marcacoes(text) to anon, authenticated;
 grant execute on function public.cancelar_marcacao(uuid, text) to anon, authenticated;
+grant execute on function public.remarcar_marcacao(uuid, text, date, time) to anon, authenticated;
 grant execute on function public.cartao_fidelidade(text) to anon, authenticated;
 
 -- Vista pública dos barbeiros (sem comissões)

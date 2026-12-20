@@ -4,8 +4,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Barbearia — Marcações online",
   description: "Marque o seu corte online, consulte as suas marcações e o seu cartão de fidelidade.",
+  manifest: "/manifest-cliente.webmanifest",
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Barbearia", statusBarStyle: "default" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F6F4F0" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0F5E4E" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
