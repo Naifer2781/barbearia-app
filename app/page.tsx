@@ -6,11 +6,12 @@ import { useRealtime, useToast } from "@/lib/hooks";
 import type { BarbeiroPublico, Promocao, Servico } from "@/lib/types";
 import { addDays, descontoPara, eur, fmtData, fromMin, hhmm, hojeISO, isoDow, parseISO, toMin, waLink } from "@/lib/utils";
 import { ArrowLeft, ArrowRight, CalendarCheck, CalendarClock, CalendarDays, Check, Clock, Gift, MapPin, MessageCircle, Scissors, Star, UserRound } from "lucide-react";
-import { Empty, Estado, Field, Logo, Spinner, Toast, TopBar } from "@/components/ui";
-import TelefoneInput from "@/components/TelefoneInput";
+import { Empty, Estado, Field, Spinner, Toast, TopBar } from "@/components/ui";
 import MenuConta from "@/components/MenuConta";
+import AuthCliente, { CompletarPerfil, NovaPalavraPasse } from "@/components/AuthCliente";
+import { useCliente } from "@/lib/cliente";
+import type { Profile } from "@/lib/types";
 import RemarcarModal from "@/components/RemarcarModal";
-import { guardarTel, lerTelGuardado, telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
 
 interface MinhaMarcacao {
   id: string; data: string; hora_inicio: string; duracao_min: number; estado: string;
@@ -27,6 +28,7 @@ export default function ClienteApp() {
   const [cfg, setCfg] = useState<Cfg>({});
   const [loading, setLoading] = useState(true);
   const { toast, show } = useToast();
+  const cli = useCliente();
 
   const carregar = useCallback(async () => {
     const hoje = hojeISO();
@@ -49,76 +51,86 @@ export default function ClienteApp() {
     <>
       <TopBar titulo={cfg.nome_barbearia || "Barbearia"}>
         {cfg.whatsapp && <a className="btn sm wa-o wa-top" href={waLink(cfg.whatsapp, "Olá! ")} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={15} strokeWidth={1.9} /><span className="lbl-w">WhatsApp</span></a>}
-        <MenuConta ddiPadrao={cfg.ddi_padrao || "245"} onIr={setTab} show={show} />
+        {cli.estado === "ok" && cli.perfil?.telefone && <MenuConta ddiPadrao={cfg.ddi_padrao || "245"} perfil={cli.perfil} onIr={setTab} onPerfil={cli.recarregar} onSair={cli.sair} show={show} />}
       </TopBar>
 
       <div className="banner-img">
         <Image src="/capa-barbearia.jpg" alt="Barbeiro a cortar o cabelo de um cliente na barbearia" fill priority sizes="100vw" className="cover-img" />
       </div>
 
-      <div className={"sheet" + (tab === "marcar" ? "" : " sec")} id="reservar">
-        {tab === "marcar" && <>
-        <div className="shop-card">
-        <span className="tag"><i />Marcações online</span>
-        <h1 className="shop-name">{cfg.nome_barbearia || "Barbearia"}</h1>
-        <div className="shop-meta">
-          {cfg.morada && <span><MapPin size={14} strokeWidth={1.9} />{cfg.morada}</span>}
-          {barbeiros[0] && <span><Clock size={14} strokeWidth={1.9} />{hhmm(barbeiros[0].hora_abertura)} – {hhmm(barbeiros[0].hora_fecho)}</span>}
-        </div>
-        </div>
-
-        {promos.length > 0 && (
-          <div className="col" style={{ marginBottom: 18 }}>
-            {promos.map((p) => (
-              <div className="banner" key={p.id}>
-                <div className="pct">-{Number(p.desconto_pct)}%</div>
-                <div>
-                  <h3>{p.titulo}</h3>
-                  {p.descricao && <div className="muted">{p.descricao}</div>}
-                  <div className="muted">
-                    {p.servico_id ? `Em ${servicos.find((s) => s.id === p.servico_id)?.nome ?? "serviço selecionado"}` : "Em todos os serviços"}
-                    {p.data_fim ? ` · até ${fmtData(p.data_fim)}` : ""}
-                  </div>
-                </div>
-              </div>
-            ))}
+      <div className={"sheet" + (tab === "marcar" || cli.estado !== "ok" ? "" : " sec")} id="reservar">
+        {(tab === "marcar" || cli.estado !== "ok") && (
+          <div className="shop-card">
+            <span className="tag"><i />Marcações online</span>
+            <h1 className="shop-name">{cfg.nome_barbearia || "Barbearia"}</h1>
+            <div className="shop-meta">
+              {cfg.morada && <span><MapPin size={14} strokeWidth={1.9} />{cfg.morada}</span>}
+              {barbeiros[0] && <span><Clock size={14} strokeWidth={1.9} />{hhmm(barbeiros[0].hora_abertura)} – {hhmm(barbeiros[0].hora_fecho)}</span>}
+            </div>
           </div>
         )}
-        <ProximaMarcacao ddiPadrao={cfg.ddi_padrao || "245"} onVer={() => setTab("minhas")} />
-        </>}
 
-        {tab !== "marcar" && (
-          <button className="voltar" onClick={() => setTab("marcar")}><ArrowLeft size={16} strokeWidth={1.9} />Voltar a marcar</button>
-        )}
-
-        <div className="book-card">
-        {loading ? <Spinner /> : tab === "marcar" ? (
-          <Marcar ddiPadrao={cfg.ddi_padrao || "245"} servicos={servicos} barbeiros={barbeiros} promos={promos} show={show} irMinhas={() => setTab("minhas")} />
-        ) : tab === "minhas" ? (
-          <Minhas ddiPadrao={cfg.ddi_padrao || "245"} show={show} />
+        {cli.estado === "carregando" ? <Spinner />
+        : cli.estado === "recuperar" ? <NovaPalavraPasse onFeito={cli.concluirRecuperacao} />
+        : cli.estado === "sem-sessao" ? <AuthCliente ddiPadrao={cfg.ddi_padrao || "245"} />
+        : !cli.perfil?.telefone ? (
+          <CompletarPerfil nomeInicial={cli.perfil?.nome || (cli.sessao?.user.user_metadata?.full_name as string) || ""} ddiPadrao={cfg.ddi_padrao || "245"}
+            onFeito={cli.recarregar} onSair={cli.sair} />
         ) : (
-          <Fidelidade ddiPadrao={cfg.ddi_padrao || "245"} />
+          <>
+            {tab === "marcar" && <>
+              {promos.length > 0 && (
+                <div className="col" style={{ marginBottom: 18 }}>
+                  {promos.map((p) => (
+                    <div className="banner" key={p.id}>
+                      <div className="pct">-{Number(p.desconto_pct)}%</div>
+                      <div>
+                        <h3>{p.titulo}</h3>
+                        {p.descricao && <div className="muted">{p.descricao}</div>}
+                        <div className="muted">
+                          {p.servico_id ? `Em ${servicos.find((s) => s.id === p.servico_id)?.nome ?? "serviço selecionado"}` : "Em todos os serviços"}
+                          {p.data_fim ? ` · até ${fmtData(p.data_fim)}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <ProximaMarcacao onVer={() => setTab("minhas")} />
+            </>}
+
+            {tab !== "marcar" && (
+              <button className="voltar" onClick={() => setTab("marcar")}><ArrowLeft size={16} strokeWidth={1.9} />Voltar a marcar</button>
+            )}
+
+            <div className="book-card">
+              {loading ? <Spinner /> : tab === "marcar" ? (
+                <Marcar perfil={cli.perfil} servicos={servicos} barbeiros={barbeiros} promos={promos} show={show} irMinhas={() => setTab("minhas")} />
+              ) : tab === "minhas" ? (
+                <Minhas show={show} />
+              ) : (
+                <Fidelidade />
+              )}
+            </div>
+          </>
         )}
-        </div>
       </div>
       <Toast toast={toast} />
     </>
   );
 }
 
-/** Cartão "A sua próxima marcação" (usa o WhatsApp guardado neste telemóvel). */
-function ProximaMarcacao({ ddiPadrao, onVer }: { ddiPadrao: string; onVer: () => void }) {
+/** Cartão "A sua próxima marcação" (da conta com sessão iniciada). */
+function ProximaMarcacao({ onVer }: { onVer: () => void }) {
   const [m, setM] = useState<MinhaMarcacao | null>(null);
   useEffect(() => {
-    const t = lerTelGuardado(ddiPadrao);
-    if (!t || !telefoneValido(t)) return;
-    supabase.rpc("minhas_marcacoes", { p_telefone: telefoneFinal(t) }).then(({ data }) => {
+    supabase.rpc("minhas_marcacoes").then(({ data }) => {
       const hoje = hojeISO(); const agora = new Date().toTimeString().slice(0, 5);
       const lista = ((data as MinhaMarcacao[]) || []).filter((x) => x.estado === "marcado" && (x.data > hoje || (x.data === hoje && hhmm(x.hora_inicio) > agora)));
       lista.sort((a, b) => (a.data + a.hora_inicio).localeCompare(b.data + b.hora_inicio));
       setM(lista[0] ?? null);
     });
-  }, [ddiPadrao]);
+  }, []);
   if (!m) return null;
   return (
     <button className="proxima" onClick={onVer}>
@@ -129,26 +141,8 @@ function ProximaMarcacao({ ddiPadrao, onVer }: { ddiPadrao: string; onVer: () =>
   );
 }
 
-/* ---------------------------------------------------------------- */
-function usePerfilLocal(ddiPadrao: string) {
-  const [nome, setNome] = useState("");
-  const [tel, setTel] = useState<TelValue | null>(null);
-  const [pronto, setPronto] = useState(false);
-  useEffect(() => {
-    try { setNome(localStorage.getItem("b_nome") || ""); } catch {}
-    setTel(lerTelGuardado(ddiPadrao));
-    setPronto(true);
-  }, [ddiPadrao]);
-  const guardar = (n: string, t: TelValue) => {
-    setNome(n); setTel(t);
-    try { localStorage.setItem("b_nome", n); } catch {}
-    guardarTel(t);
-  };
-  return { nome, tel, pronto, guardar };
-}
-
-function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
-  ddiPadrao: string; servicos: Servico[]; barbeiros: BarbeiroPublico[]; promos: Promocao[];
+function Marcar({ perfil, servicos, barbeiros, promos, show, irMinhas }: {
+  perfil: Profile; servicos: Servico[]; barbeiros: BarbeiroPublico[]; promos: Promocao[];
   show: (t: string, erro?: boolean) => void; irMinhas: () => void;
 }) {
   const [step, setStep] = useState(1);
@@ -156,20 +150,10 @@ function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
   const [barbeiroId, setBarbeiroId] = useState<string>("");
   const [data, setData] = useState<string>("");
   const [hora, setHora] = useState<string>("");
-  const perfil = usePerfilLocal(ddiPadrao);
-  const [nome, setNome] = useState("");
-  const [tel, setTel] = useState<TelValue>(() => telInicial(ddiPadrao));
   const [nasc, setNasc] = useState("");
   const [ocupados, setOcupados] = useState<{ hora_inicio: string; duracao_min: number }[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [feito, setFeito] = useState(false);
-
-  useEffect(() => {
-    if (!perfil.pronto) return;
-    setNome(perfil.nome);
-    setTel(perfil.tel ?? telInicial(ddiPadrao));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [perfil.pronto]);
 
   const servico = servicos.find((s) => s.id === servicoId);
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId);
@@ -211,11 +195,10 @@ function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
     setEnviando(true);
     const { data: novoId, error } = await supabase.rpc("criar_marcacao", {
       p_servico: servicoId, p_barbeiro: barbeiroId, p_data: data, p_hora: hora,
-      p_nome: nome, p_telefone: telefoneFinal(tel), p_nascimento: nasc || null,
+      p_nome: perfil.nome || "", p_telefone: perfil.telefone || "", p_nascimento: nasc || null,
     });
     setEnviando(false);
     if (error) { show(error.message, true); carregarOcupados(); if (/ocupado|passou/.test(error.message)) setStep(3); return; }
-    perfil.guardar(nome, tel);
     // avisa o dono e o barbeiro (push); falhar aqui nunca atrapalha a marcação
     if (novoId) fetch("/api/notificar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: novoId }), keepalive: true }).catch(() => {});
     setFeito(true);
@@ -341,12 +324,16 @@ function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
             <div className="muted">{barbeiro.nome} · {fmtData(data, true)} às {hora}</div>
             {desc > 0 && <div className="muted" style={{ color: "var(--ok)" }}>Promoção aplicada: -{desc}%</div>}
           </div>
-          <Field label="Nome"><input className="input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="O seu nome" autoComplete="name" /></Field>
-          <TelefoneInput label="WhatsApp (indicativo + número)" value={tel} onChange={setTel} />
+          <div className="card" style={{ marginBottom: 14 }}>
+            <div className="muted" style={{ marginBottom: 2 }}>Marcação em nome de</div>
+            <b>{perfil.nome}</b>
+            <div className="muted"><MessageCircle size={13} strokeWidth={1.9} /> +{perfil.telefone}</div>
+            <div className="muted" style={{ marginTop: 6 }}>Para alterar, abra o seu perfil no menu (ícone no topo).</div>
+          </div>
           <Field label="Data de nascimento (opcional — para prendas de aniversário)"><input className="input" type="date" value={nasc} onChange={(e) => setNasc(e.target.value)} max={hojeISO()} /></Field>
           <div className="row">
             <button className="btn" onClick={() => setStep(3)}><ArrowLeft size={15} strokeWidth={1.9} />Voltar</button>
-            <button className="btn primary lg right inline-cta" disabled={enviando || nome.trim().length < 2 || !telefoneValido(tel)} onClick={confirmar}>
+            <button className="btn primary lg right inline-cta" disabled={enviando} onClick={confirmar}>
               {enviando ? "A confirmar…" : "Confirmar Marcação"}
             </button>
           </div>
@@ -358,7 +345,7 @@ function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
           <div><small>{servico.nome}</small><b>{eur(preco)}</b></div>
           {step === 3
             ? <button className="btn primary" disabled={!hora} onClick={() => setStep(4)}>Continuar<ArrowRight size={15} strokeWidth={1.9} /></button>
-            : <button className="btn primary" disabled={enviando || nome.trim().length < 2 || !telefoneValido(tel)} onClick={confirmar}>{enviando ? "A confirmar…" : "Confirmar"}</button>}
+            : <button className="btn primary" disabled={enviando} onClick={confirmar}>{enviando ? "A confirmar…" : "Confirmar"}</button>}
         </div>
       )}
     </div>
@@ -366,38 +353,24 @@ function Marcar({ ddiPadrao, servicos, barbeiros, promos, show, irMinhas }: {
 }
 
 /* ---------------------------------------------------------------- */
-function Minhas({ ddiPadrao, show }: { ddiPadrao: string; show: (t: string, erro?: boolean) => void }) {
-  const perfil = usePerfilLocal(ddiPadrao);
-  const [tel, setTel] = useState<TelValue>(() => telInicial(ddiPadrao));
+function Minhas({ show }: { show: (t: string, erro?: boolean) => void }) {
   const [lista, setLista] = useState<MinhaMarcacao[] | null>(null);
-  const [telAtivo, setTelAtivo] = useState("");
   const [remarcar, setRemarcar] = useState<MinhaMarcacao | null>(null);
 
-  const buscar = useCallback(async (t: string) => {
-    const { data, error } = await supabase.rpc("minhas_marcacoes", { p_telefone: t });
+  const buscar = useCallback(async () => {
+    const { data, error } = await supabase.rpc("minhas_marcacoes");
     if (error) { show(error.message, true); return; }
     setLista(data as MinhaMarcacao[]);
-    setTelAtivo(t);
   }, [show]);
 
-  useEffect(() => {
-    if (!perfil.pronto || !perfil.tel) return;
-    setTel(perfil.tel);
-    if (telefoneValido(perfil.tel)) buscar(telefoneFinal(perfil.tel));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [perfil.pronto]);
-  useEffect(() => {
-    if (!telAtivo) return;
-    const i = setInterval(() => buscar(telAtivo), 20000);
-    return () => clearInterval(i);
-  }, [telAtivo, buscar]);
+  useEffect(() => { buscar(); const i = setInterval(buscar, 20000); return () => clearInterval(i); }, [buscar]);
 
   async function cancelar(id: string) {
     if (!confirm("Cancelar esta marcação?")) return;
-    const { error } = await supabase.rpc("cancelar_marcacao", { p_id: id, p_telefone: telAtivo });
+    const { error } = await supabase.rpc("cancelar_marcacao", { p_id: id });
     if (error) return show(error.message, true);
     show("Marcação cancelada.");
-    buscar(telAtivo);
+    buscar();
   }
 
   const hoje = hojeISO();
@@ -406,12 +379,10 @@ function Minhas({ ddiPadrao, show }: { ddiPadrao: string; show: (t: string, erro
 
   return (
     <div>
-      <h2>Consulte as suas marcações</h2>
-      <div className="row" style={{ alignItems: "flex-end" }}>
-        <TelefoneInput label="O seu WhatsApp" value={tel} onChange={setTel} />
-        <button className="btn primary" style={{ marginBottom: 12 }} disabled={!telefoneValido(tel)} onClick={() => { perfil.guardar(perfil.nome, tel); buscar(telefoneFinal(tel)); }}>Ver</button>
-      </div>
-      {lista && (lista.length === 0 ? <Empty icone={CalendarDays} sub="Confirme o indicativo e o número usados na marcação.">Não encontrámos marcações para este número</Empty> : (
+      <h2>As minhas marcações</h2>
+      {lista === null ? <Spinner /> : lista.length === 0 ? (
+        <Empty icone={CalendarDays} sub="Quando fizer uma marcação, aparece aqui.">Ainda não tem marcações</Empty>
+      ) : (
         <div className="col">
           {lista.map((m) => (
             <div className={"card mm " + m.estado} key={m.id}>
@@ -432,39 +403,29 @@ function Minhas({ ddiPadrao, show }: { ddiPadrao: string; show: (t: string, erro
             </div>
           ))}
         </div>
-      ))}
-      {remarcar && <RemarcarModal m={remarcar} telefone={telAtivo} show={show} onClose={() => setRemarcar(null)} onDone={() => { setRemarcar(null); buscar(telAtivo); }} />}
+      )}
+      {remarcar && <RemarcarModal m={remarcar} show={show} onClose={() => setRemarcar(null)} onDone={() => { setRemarcar(null); buscar(); }} />}
     </div>
   );
 }
 
 /* ---------------------------------------------------------------- */
-function Fidelidade({ ddiPadrao }: { ddiPadrao: string }) {
-  const perfil = usePerfilLocal(ddiPadrao);
-  const [tel, setTel] = useState<TelValue>(() => telInicial(ddiPadrao));
+function Fidelidade() {
   const [c, setC] = useState<Cartao | null>(null);
   const [erro, setErro] = useState("");
 
-  const buscar = useCallback(async (t: string) => {
-    const { data, error } = await supabase.rpc("cartao_fidelidade", { p_telefone: t });
-    if (error) { setErro(error.message); return; }
-    setErro(""); setC(data as Cartao);
-  }, []);
   useEffect(() => {
-    if (!perfil.pronto || !perfil.tel) return;
-    setTel(perfil.tel);
-    if (telefoneValido(perfil.tel)) buscar(telefoneFinal(perfil.tel));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [perfil.pronto]);
+    supabase.rpc("cartao_fidelidade").then(({ data, error }) => {
+      if (error) { setErro(error.message); return; }
+      setErro(""); setC(data as Cartao);
+    });
+  }, []);
 
   return (
     <div>
       <h2>Cartão de fidelidade</h2>
-      <div className="row" style={{ alignItems: "flex-end" }}>
-        <TelefoneInput label="O seu WhatsApp" value={tel} onChange={setTel} />
-        <button className="btn primary" style={{ marginBottom: 12 }} disabled={!telefoneValido(tel)} onClick={() => { perfil.guardar(perfil.nome, tel); buscar(telefoneFinal(tel)); }}>Ver</button>
-      </div>
       {erro && <p className="muted" style={{ color: "var(--bad)" }}>{erro}</p>}
+      {!c && !erro && <Spinner />}
       {c && (
         <div className="loyal">
           <div className="row between">

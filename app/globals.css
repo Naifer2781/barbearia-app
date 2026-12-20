@@ -506,3 +506,12 @@ select { max-width: 100%; }
 .proxima-t b { color: var(--text); font-size: .92rem; } .proxima-t em { font-style: normal; font-size: .82rem; color: var(--t2); }
 .sheet.sec { margin-top: 0; padding-top: 14px; }
 .cal-who .avatar.sm { color: #18181b; }
+
+/* conta do cliente */
+.auth-card { padding: 20px; box-shadow: var(--sh2); }
+.btn.google { background: var(--card); gap: 10px; height: 44px; }
+.ou { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: .78rem; }
+.ou::before, .ou::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.link { display: block; width: 100%; background: none; border: none; color: var(--pri); font-family: inherit; font-weight: 600; font-size: .88rem; cursor: pointer; padding: 12px 0 0; text-align: center; }
+.link.inline { display: inline; width: auto; padding: 0; }
+.menu-item.sair { color: var(--bad); } .menu-item.sair svg { color: var(--bad); } a.menu-item { text-decoration: none; }

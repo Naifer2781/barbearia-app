@@ -27,3 +27,7 @@ npm run build
 O dono e o barbeiro carregam em **Ativar avisos** (barra lateral do dono / topo do barbeiro) e passam a receber uma notificação por cada marcação nova do cliente.
 Para funcionar, define na Vercel a variável **`VAPID_PRIVATE_KEY`** (a chave pública já está no código) e volta a publicar. No iPhone a app tem de estar instalada no ecrã principal.
 Com a agenda aberta, o aviso aparece também dentro da app (mensagem + som + vibração).
+
+## Contas de cliente
+Para marcar, o cliente tem de entrar: **email e palavra-passe** ou **Google** (o Google só funciona depois de ativado em Supabase › Authentication › Providers). As marcações, o cartão de fidelidade e o perfil ficam ligados à conta. Contas novas são "cliente" por defeito; a equipa regista-se em `/entrar` (primeira conta = dono, depois convite por código).
+Em Supabase › Authentication › URL Configuration, define o *Site URL* com o endereço da app e acrescenta-o aos *Redirect URLs* (necessário para o Google e para recuperar a palavra-passe).

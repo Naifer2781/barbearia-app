@@ -25,6 +25,7 @@ export default function Entrar() {
     const { data } = await supabase.from("profiles").select("role").eq("id", s.session.user.id).maybeSingle();
     if (data?.role === "owner") router.replace("/dono");
     else if (data?.role === "barbeiro") router.replace("/barbeiro");
+    else if (data?.role === "cliente") router.replace("/");   // clientes usam a página principal
     else setPendente(true);
   }
   useEffect(() => { destino(); /* eslint-disable-next-line */ }, []);
@@ -61,7 +62,7 @@ export default function Entrar() {
       }
       const { data, error } = await supabase.auth.signUp({
         email, password: pass,
-        options: { data: { nome: nome.trim(), telefone: tel.trim(), ...(codigo ? { convite: codigo } : {}) } },
+        options: { data: { nome: nome.trim(), telefone: tel.trim(), tipo: "equipa", ...(codigo ? { convite: codigo } : {}) } },
       });
       if (error) setMsg({ t: error.message, erro: true });
       else if (!data.session) setMsg({ t: "Conta criada! Confirme o seu email (se pedido) e depois entre.", erro: false });
