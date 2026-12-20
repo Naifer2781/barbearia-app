@@ -436,3 +436,16 @@ select { max-width: 100%; }
 .lote-row .t { padding-top: 0; }
 .lote-row.enviado { background: #fcfbf9; }
 .lote-row.enviado::before { background: var(--wa); }
+
+/* forma de pagamento */
+.metodos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.metodo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 82px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--r); color: var(--text); font-family: inherit; font-weight: 600; font-size: .9rem; cursor: pointer;
+  transition: border-color .15s, background .15s, transform .1s; }
+.metodo svg { color: var(--pri); }
+.metodo:hover { border-color: var(--pri); background: var(--pri-s); }
+.metodo:active { transform: scale(.97); }
+.metodos-res { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-bottom: 4px; }
+.mres { position: relative; padding: 14px 16px; }
+.mres .l { font-size: .72rem; color: var(--t2); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding-right: 44px; }
+.mres .v { font-size: 1.25rem; font-weight: 700; margin: 4px 0 2px; }

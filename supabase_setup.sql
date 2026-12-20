@@ -83,6 +83,13 @@ do $$ begin
     check (cancelado_por is null or cancelado_por in ('cliente','barbeiro','dono'));
 exception when duplicate_object then null;
 end $$;
+-- Forma de pagamento (preenchida ao concluir o atendimento)
+alter table public.marcacoes add column if not exists pagamento text;
+do $$ begin
+  alter table public.marcacoes add constraint marcacoes_pagamento_chk
+    check (pagamento is null or pagamento in ('dinheiro','orange_money','mtn_money','outro'));
+exception when duplicate_object then null;
+end $$;
 
 create index if not exists marcacoes_data_idx on public.marcacoes (data, barbeiro_id);
 create index if not exists marcacoes_tel_idx  on public.marcacoes (cliente_telefone);
@@ -300,6 +307,8 @@ begin
 
   new.comissao_valor := case when new.estado = 'concluido'
                              then round(new.preco * new.comissao_pct / 100, 0) else 0 end;
+  -- a forma de pagamento só existe em atendimentos concluídos
+  if new.estado <> 'concluido' then new.pagamento := null; end if;
   return new;
 end $$;
 

@@ -5,6 +5,7 @@ import type { Barbeiro, Marcacao } from "@/lib/types";
 import { downloadCSV, eur, parseISO } from "@/lib/utils";
 import { Ban, CalendarDays, CheckCircle2, Download, Percent, UserX, Wallet } from "lucide-react";
 import { Stat } from "../ui";
+import { rotuloPagamento } from "@/lib/pagamento";
 import { SeletorPeriodo, usePeriodo } from "./periodo";
 
 export default function Relatorios({ barbeiros }: { barbeiros: Barbeiro[] }) {
@@ -47,8 +48,8 @@ export default function Relatorios({ barbeiros }: { barbeiros: Barbeiro[] }) {
       <div className="row between wrap">
         <SeletorPeriodo p={p} />
         <button className="btn sm" style={{ marginBottom: 12 }} onClick={() => downloadCSV(`relatorio_${p.de}_${p.ate}.csv`, [
-          ["Data", "Hora", "Barbeiro", "Cliente", "Serviço", "Estado", "Cancelado por", "Preço", "Comissão"],
-          ...marcs.map((m) => [m.data, m.hora_inicio.slice(0, 5), barbeiros.find((b) => b.id === m.barbeiro_id)?.nome ?? "", m.cliente_nome, m.servico_nome ?? "", m.estado, m.cancelado_por ?? "", m.preco, m.comissao_valor]),
+          ["Data", "Hora", "Barbeiro", "Cliente", "Serviço", "Estado", "Cancelado por", "Pagamento", "Preço", "Comissão"],
+          ...marcs.map((m) => [m.data, m.hora_inicio.slice(0, 5), barbeiros.find((b) => b.id === m.barbeiro_id)?.nome ?? "", m.cliente_nome, m.servico_nome ?? "", m.estado, m.cancelado_por ?? "", m.estado === "concluido" ? rotuloPagamento(m.pagamento) : "", m.preco, m.comissao_valor]),
         ])}><Download size={14} strokeWidth={1.9} />Exportar CSV</button>
       </div>
 

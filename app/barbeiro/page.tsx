@@ -5,6 +5,7 @@ import { useAuth, useRealtime, useToast } from "@/lib/hooks";
 import type { Barbeiro, Marcacao, Servico } from "@/lib/types";
 import { addDays, eur, hojeISO, parseISO, toISO } from "@/lib/utils";
 import { CalendarDays, LogOut, TrendingUp, Wallet } from "lucide-react";
+import { rotuloPagamento } from "@/lib/pagamento";
 import InstalarApp from "@/components/InstalarApp";
 import { Empty, Spinner, Stat, Toast, TopBar } from "@/components/ui";
 import AgendaDia from "@/components/AgendaDia";
@@ -93,9 +94,9 @@ function Faturacao({ eu }: { eu: Barbeiro }) {
       {lista.length === 0 ? <Empty sub="Os cortes concluídos aparecem aqui.">Sem cortes concluídos neste período</Empty> : (
         <div className="card scroll-x">
           <table className="tbl">
-            <thead><tr><th>Data</th><th>Cliente</th><th>Serviço</th><th>Valor</th><th>Comissão</th></tr></thead>
+            <thead><tr><th>Data</th><th>Cliente</th><th>Serviço</th><th>Pagamento</th><th>Valor</th><th>Comissão</th></tr></thead>
             <tbody>{lista.map((m) => (
-              <tr key={m.id}><td>{m.data.slice(5).split("-").reverse().join("/")} {m.hora_inicio.slice(0, 5)}</td><td>{m.cliente_nome}</td><td>{m.servico_nome}</td><td>{eur(m.preco)}</td><td className="amb">{eur(m.comissao_valor)}</td></tr>
+              <tr key={m.id}><td>{m.data.slice(5).split("-").reverse().join("/")} {m.hora_inicio.slice(0, 5)}</td><td>{m.cliente_nome}</td><td>{m.servico_nome}</td><td>{rotuloPagamento(m.pagamento)}</td><td>{eur(m.preco)}</td><td className="amb">{eur(m.comissao_valor)}</td></tr>
             ))}</tbody>
           </table>
         </div>

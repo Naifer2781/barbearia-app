@@ -7,6 +7,7 @@ import { addDays, eur, fmtData, hhmm, hojeISO, isoDow, toMin } from "@/lib/utils
 import { Ban, CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, LayoutGrid, List, Phone, Plus, RotateCcw, Send, TrendingUp, Wallet } from "lucide-react";
 import { Empty, Estado, Field, Modal, Stat } from "./ui";
 import TelefoneInput from "./TelefoneInput";
+import { METODOS, Pagamento, rotuloPagamento } from "@/lib/pagamento";
 import { telefoneFinal, telefoneValido, telInicial, TelValue } from "@/lib/ddi";
 
 interface Props {
@@ -59,6 +60,7 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const [enviados, setEnviados] = useState<string[]>([]);
   const [modo, setModo] = useState<"cal" | "lista">("cal");   // só muda a apresentação de Hoje / Escolher data
   const [aberta, setAberta] = useState<Marcacao | null>(null);
+  const [pagando, setPagando] = useState<Marcacao | null>(null);   // "Como pagou?" ao concluir
 
   useEffect(() => { setEnviados(lerEnviados()); }, []);
   useEffect(() => { if (window.innerWidth < 720) setModo("lista"); }, []);   // no telemóvel a lista é mais legível
@@ -112,8 +114,9 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   useEffect(() => { carregar(); }, [carregar]);
   useRealtime(["marcacoes", "bloqueios"], carregar, 20000);
 
-  async function estado(m: Marcacao, e: Marcacao["estado"]) {
+  async function estado(m: Marcacao, e: Marcacao["estado"], pagamento?: Pagamento | null) {
     const upd: Record<string, unknown> = { estado: e };
+    if (e === "concluido") upd.pagamento = pagamento ?? null;
     if (e === "cancelado") upd.cancelado_por = dono ? "dono" : "barbeiro"; // o servidor confirma pelo papel do utilizador
     const { error } = await supabase.from("marcacoes").update(upd).eq("id", m.id);
     if (error) return show(error.message, true);
@@ -158,7 +161,8 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
   const comissaoDia = linhas.reduce((t, m) => t + Number(m.comissao_valor), 0);
   const colunas = dono && (vista === "hoje" || vista === "data");
   const calendario = modo === "cal" && (vista === "hoje" || vista === "data");
-  const cp = { dono, barbeiros, onEstado: estado, nomeBarbearia: cfg.nome_barbearia || "Barbearia", enviados, onLembrar: lembrar };
+  const pedir = (m: Marcacao, e: Marcacao["estado"]) => (e === "concluido" ? setPagando(m) : estado(m, e));
+  const cp = { dono, barbeiros, onEstado: pedir, nomeBarbearia: cfg.nome_barbearia || "Barbearia", enviados, onLembrar: lembrar };
 
   const filtros: [Vista, string, number | null][] = [
     ["proximas", "Próximas", nProx], ["hoje", "Hoje", nHoje], ["amanha", "Amanhã", doAmanha.length], ["data", "Escolher data", nData], ["canceladas", "Canceladas", nCanc],
@@ -261,9 +265,22 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
 
       </>)}
 
+      {pagando && (
+        <Modal titulo="Como pagou?" onClose={() => setPagando(null)}>
+          <p className="muted" style={{ marginBottom: 12 }}>{pagando.cliente_nome} · {pagando.servico_nome} · <b>{eur(pagando.preco)}</b></p>
+          <div className="metodos">
+            {METODOS.map(({ k, label, icone: Ic }) => (
+              <button key={k} className="metodo" onClick={() => { const m = pagando; setPagando(null); estado(m, "concluido", k); }}>
+                <Ic size={20} strokeWidth={1.8} /><span>{label}</span>
+              </button>
+            ))}
+          </div>
+          <button className="btn block" style={{ marginTop: 12 }} onClick={() => { const m = pagando; setPagando(null); estado(m, "concluido", null); }}>Concluir sem indicar</button>
+        </Modal>
+      )}
       {aberta && (
         <Modal titulo={`${hhmm(aberta.hora_inicio)} · ${fmtData(aberta.data)}`} onClose={() => setAberta(null)}>
-          <Cartao m={aberta} {...cp} onEstado={(m, e) => { setAberta(null); estado(m, e); }} />
+          <Cartao m={aberta} {...cp} onEstado={(m, e) => { setAberta(null); pedir(m, e); }} />
         </Modal>
       )}
       {calendario && bloqs.some((b) => b.data === (vista === "data" ? data : hoje)) && dono && (
@@ -424,6 +441,7 @@ function Cartao({ m, dono, barbeiros, onEstado, nomeBarbearia, enviados, onLembr
         <div className="muted">{m.servico_nome} · {m.duracao_min} min{nomeBarbeiro && ` · ${nomeBarbeiro}`}</div>
         <div className="appt-meta">
           <b className="preco">{eur(m.preco)}</b>
+          {m.estado === "concluido" && <span className="badge">{rotuloPagamento(m.pagamento)}</span>}
           {cancelado && <span className="muted"><CalendarDays size={13} strokeWidth={1.9} /> {fmtData(m.data)}</span>}
           {m.cliente_telefone && <span className="muted"><Phone size={13} strokeWidth={1.9} /> +{m.cliente_telefone}</span>}
           {lembrado && m.estado === "marcado" && <span className="badge sent"><Check size={12} strokeWidth={2.4} /> Lembrete enviado</span>}
@@ -462,6 +480,7 @@ function EncaixeModal({ ddiPadrao, barbeiros, servicos, dono, data, onClose, onS
   const [nome, setNome] = useState("");
   const [tel, setTel] = useState<TelValue>(() => telInicial(ddiPadrao));
   const [feito, setFeito] = useState(true);
+  const [pag, setPag] = useState<Pagamento>("dinheiro");
   const [busy, setBusy] = useState(false);
 
   async function guardar() {
@@ -472,7 +491,7 @@ function EncaixeModal({ ddiPadrao, barbeiros, servicos, dono, data, onClose, onS
     const { error } = await supabase.from("marcacoes").insert({
       barbeiro_id: barbeiroId, servico_id: servicoId, data, hora_inicio: hora,
       cliente_nome: nome.trim() || "Cliente sem marcação", cliente_telefone: telefoneFinal(tel),
-      encaixe: true, estado: feito ? "concluido" : "marcado",
+      encaixe: true, estado: feito ? "concluido" : "marcado", ...(feito ? { pagamento: pag } : {}),
     });
     setBusy(false);
     if (error) return show(error.message, true);
@@ -499,6 +518,13 @@ function EncaixeModal({ ddiPadrao, barbeiros, servicos, dono, data, onClose, onS
       </div>
       <TelefoneInput label="WhatsApp do cliente (indicativo + número)" value={tel} onChange={setTel} />
       <label className="chk" style={{ marginBottom: 14 }}><input type="checkbox" checked={feito} onChange={(e) => setFeito(e.target.checked)} /> Já atendido (registar como concluído)</label>
+      {feito && (
+        <Field label="Forma de pagamento">
+          <select value={pag} onChange={(e) => setPag(e.target.value as Pagamento)}>
+            {METODOS.map((m) => <option key={m.k} value={m.k}>{m.label}</option>)}
+          </select>
+        </Field>
+      )}
       <button className="btn primary block" disabled={busy} onClick={guardar}>Guardar encaixe</button>
     </Modal>
   );
