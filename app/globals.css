@@ -347,7 +347,7 @@ input[type=checkbox] { accent-color: var(--pri); width: 17px; height: 17px; }
 
 /* as minhas marcações */
 .mm { display: flex; gap: 14px; align-items: flex-start; }
-.mm-d { width: 58px; flex: 0 0 auto; text-align: center; background: var(--bg); border-radius: 12px; padding: 8px 4px; }
+.mm-d { width: 76px; flex: 0 0 auto; text-align: center; background: var(--bg); border-radius: 12px; padding: 8px 4px; }
 .mm-d b { display: block; font-size: 1.05rem; } .mm-d small { font-size: .72rem; color: var(--muted); font-weight: 500; }
 .mm.cancelado, .mm.faltou { opacity: .8; }
 
@@ -394,7 +394,7 @@ select { max-width: 100%; }
 /* formulários em linha: os campos quebram de linha em vez de se sobreporem */
 .row:has(> .field) { flex-wrap: wrap; align-items: flex-end; }
 .row > .field { flex: 1 1 150px; min-width: 150px; }
-@media (max-width: 520px) { .row:has(> .field) > .btn { width: 100%; margin-bottom: 0 !important; } .row > .field { flex-basis: 100%; } .row:has(> .field) .field + .field:nth-last-child(n+2) { flex-basis: calc(50% - 5px); min-width: 0; } }
+@media (max-width: 520px) { .row:has(> .field) > .btn { width: 100%; } .row > .field { flex-basis: 100%; } .row:has(> .field) .field + .field:nth-last-child(n+2) { flex-basis: calc(50% - 5px); min-width: 0; } }
 
 /* equipa: estado do acesso e código de convite */
 .acesso { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
@@ -419,3 +419,11 @@ select { max-width: 100%; }
   .brand .bt span { max-width: 38vw; }
 }
 @media (max-width: 480px) { .sb-inst .btn.inst { width: 100%; padding: 0 14px; } .sb-inst .btn.inst .lbl-i { display: inline; } }
+
+/* as minhas marcações: rodapé do cartão nunca sai da caixa */
+.mm-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.mm-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 480px) { .mm-acoes { width: 100%; } .mm-acoes .btn { flex: 1; } .mm { gap: 12px; } .mm-d { width: 76px; padding: 8px 2px; } }
+.card, .appt, .hcard { min-width: 0; max-width: 100%; }
+.mm-d b { white-space: nowrap; } .mm-d small { display: block; white-space: nowrap; }
+.mm-d small { font-size: .68rem; }
