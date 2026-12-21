@@ -16,6 +16,7 @@ import RemarcarModal from "@/components/RemarcarModal";
 interface MinhaMarcacao {
   id: string; data: string; hora_inicio: string; duracao_min: number; estado: string;
   preco: number; servico_nome: string; barbeiro_nome: string; barbeiro_id: string;
+  checkin?: string | null; codigo?: string | null;
 }
 interface Cartao { nome: string | null; cortes: number; meta: number; progresso: number; gratis: number }
 type Cfg = Record<string, string>;
@@ -133,11 +134,24 @@ function ProximaMarcacao({ onVer }: { onVer: () => void }) {
   }, []);
   if (!m) return null;
   return (
+    <>
     <button className="proxima" onClick={onVer}>
       <span className="proxima-ic"><CalendarClock size={18} strokeWidth={1.9} /></span>
       <span className="proxima-t"><small>A sua próxima marcação</small><b>{m.servico_nome} · {fmtData(m.data)} às {hhmm(m.hora_inicio)}</b><em>com {m.barbeiro_nome}</em></span>
       <ArrowRight size={16} strokeWidth={1.9} />
     </button>
+    {m.codigo && <div style={{ marginBottom: 16 }}><CodigoPresenca codigo={m.codigo} /></div>}
+    </>
+  );
+}
+
+/** Código de presença: aparece no dia da marcação; o cliente di-lo ao barbeiro no fim do corte. */
+function CodigoPresenca({ codigo }: { codigo: string }) {
+  return (
+    <div className="codigo-box">
+      <small>Código de presença (diga-o ao barbeiro no fim do corte)</small>
+      <b>{codigo}</b>
+    </div>
   );
 }
 
@@ -390,6 +404,8 @@ function Minhas({ show }: { show: (t: string, erro?: boolean) => void }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="row between" style={{ gap: 8 }}><b>{m.servico_nome}</b><Estado e={m.estado} /></div>
                 <div className="muted"><UserRound size={13} strokeWidth={1.9} /> {m.barbeiro_nome} · {m.duracao_min} min</div>
+                {m.codigo && <CodigoPresenca codigo={m.codigo} />}
+                {m.checkin === "confirmada" && <div style={{ marginTop: 6 }}><span className="badge concluido"><Check size={12} strokeWidth={2.4} /> Presença confirmada</span></div>}
                 <div className="mm-foot">
                   <span className="preco">{eur(m.preco)}</span>
                   {futura(m) && (
@@ -445,6 +461,7 @@ function Fidelidade() {
             {c.meta - c.progresso === 1 ? "O seu próximo corte é GRÁTIS!" : `Faltam ${c.meta - c.progresso} cortes para o próximo corte grátis.`}
             {c.gratis > 0 && ` Já ganhou ${c.gratis} brinde(s) — fale com o barbeiro.`}
           </p>
+          <p className="muted" style={{ marginTop: 8 }}>Cada corte conta quando o barbeiro confirma a sua presença com o código da marcação.</p>
         </div>
       )}
     </div>

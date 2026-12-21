@@ -97,6 +97,18 @@ end $$;
 -- Conta do cliente que fez a marcação (marcações feitas com login)
 alter table public.marcacoes add column if not exists user_id uuid references auth.users(id) on delete set null;
 create index if not exists marcacoes_user_idx on public.marcacoes (user_id);
+-- Código de presença: 'pendente' (cliente com conta, ainda sem confirmar) | 'confirmada' | null (sem código, ex.: encaixes)
+alter table public.marcacoes add column if not exists checkin text;
+do $$ begin
+  alter table public.marcacoes add constraint marcacoes_checkin_chk check (checkin is null or checkin in ('pendente','confirmada'));
+exception when duplicate_object then null;
+end $$;
+-- Os códigos ficam numa tabela à parte, sem acesso direto (nem para a equipa): só as funções os leem
+create table if not exists public.marcacoes_checkin (
+  marcacao_id uuid primary key references public.marcacoes(id) on delete cascade,
+  codigo      text not null,
+  tentativas  int  not null default 0
+);
 -- Forma de pagamento (preenchida ao concluir o atendimento)
 alter table public.marcacoes add column if not exists pagamento text;
 do $$ begin
@@ -300,6 +312,14 @@ begin
     select * into b from public.barbeiros where id = new.barbeiro_id;
     new.comissao_pct := coalesce(new.comissao_pct, b.comissao_pct, 0);
 
+    -- conta do cliente e código de presença só podem vir da função criar_marcacao (nunca da API direta)
+    if coalesce(current_setting('app.criar', true), '') <> 'on' then
+      new.user_id := null;
+      new.checkin := null;
+    else
+      new.checkin := case when new.user_id is not null then 'pendente' else null end;
+    end if;
+
     new.cliente_telefone := public.norm_tel(new.cliente_telefone);
     if new.cliente_id is null and new.cliente_telefone is not null then
       insert into public.clientes (nome, telefone)
@@ -319,6 +339,12 @@ begin
     new.data           := old.data;
     new.hora_inicio    := old.hora_inicio;
     new.cliente_id     := old.cliente_id;
+  end if;
+
+  -- A confirmação de presença só muda pela função confirmar_presenca
+  if tg_op = 'UPDATE' and coalesce(current_setting('app.checkin', true), '') <> 'on' then
+    new.checkin := old.checkin;
+    new.user_id := old.user_id;
   end if;
 
   -- Regista QUEM cancelou (não pode ser forjado pelo cliente da API):
@@ -430,6 +456,7 @@ begin
     and (data_fim is null or p_data <= data_fim)
     and (servico_id is null or servico_id = p_servico);
 
+  perform set_config('app.criar', 'on', true);   -- só dentro desta função (ver trigger)
   insert into public.marcacoes
     (cliente_nome, cliente_telefone, barbeiro_id, servico_id, data, hora_inicio,
      duracao_min, preco, desconto_pct, user_id)
@@ -437,6 +464,10 @@ begin
     (trim(p_nome), tel, p_barbeiro, p_servico, p_data, p_hora,
      s.duracao_min, round(s.preco * (1 - disc / 100), 0), disc, auth.uid())
   returning id into novo;
+  perform set_config('app.criar', '', true);
+
+  insert into public.marcacoes_checkin (marcacao_id, codigo)
+  values (novo, lpad((floor(random() * 10000))::int::text, 4, '0'));
 
   update public.clientes
      set data_nascimento = coalesce(p_nascimento, data_nascimento)
@@ -447,6 +478,7 @@ end $$;
 
 -- Funções antigas (identificavam o cliente só pelo WhatsApp) — substituídas pelas versões com conta
 drop function if exists public.minhas_marcacoes(text);
+drop function if exists public.minhas_marcacoes();
 drop function if exists public.cancelar_marcacao(uuid, text);
 drop function if exists public.remarcar_marcacao(uuid, text, date, time);
 drop function if exists public.cartao_fidelidade(text);
@@ -455,13 +487,17 @@ drop function if exists public.cartao_fidelidade(text);
 create or replace function public.minhas_marcacoes()
 returns table (
   id uuid, data date, hora_inicio time, duracao_min int, estado text,
-  preco numeric, servico_nome text, barbeiro_nome text, barbeiro_id uuid
+  preco numeric, servico_nome text, barbeiro_nome text, barbeiro_id uuid, checkin text, codigo text
 )
 language sql stable security definer set search_path = public as $$
   select m.id, m.data, m.hora_inicio, m.duracao_min, m.estado, m.preco,
-         coalesce(m.servico_nome, 'Serviço'), b.nome, m.barbeiro_id
+         coalesce(m.servico_nome, 'Serviço'), b.nome, m.barbeiro_id, m.checkin,
+         -- o código só aparece no próprio dia da marcação
+         case when m.estado = 'marcado' and m.checkin = 'pendente' and m.data = (now() at time zone 'Europe/Lisbon')::date
+              then c.codigo end
   from public.marcacoes m
   join public.barbeiros b on b.id = m.barbeiro_id
+  left join public.marcacoes_checkin c on c.marcacao_id = m.id
   where m.user_id = auth.uid()
     and m.data >= (now() at time zone 'Europe/Lisbon')::date - 60
   order by m.data desc, m.hora_inicio desc
@@ -543,6 +579,37 @@ begin
   update public.profiles set nome = trim(p_nome), telefone = tel where id = auth.uid();
 end $$;
 
+-- Barbeiro/dono confirma a presença com o código que o cliente lhe diz (uso único; 5 tentativas)
+create or replace function public.confirmar_presenca(p_id uuid, p_codigo text)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  m public.marcacoes%rowtype;
+  c public.marcacoes_checkin%rowtype;
+  hoje date := (now() at time zone 'Europe/Lisbon')::date;
+begin
+  select * into m from public.marcacoes where id = p_id;
+  if not found then raise exception 'Marcação não encontrada.'; end if;
+  if not (public.is_owner() or m.barbeiro_id = public.meu_barbeiro_id()) then raise exception 'Sem permissão.'; end if;
+  if m.checkin is distinct from 'pendente' then raise exception 'Esta marcação não tem código por confirmar.'; end if;
+  if m.data > hoje then raise exception 'O código só pode ser confirmado no dia da marcação.'; end if;
+
+  select * into c from public.marcacoes_checkin where marcacao_id = p_id for update;
+  if not found then raise exception 'Esta marcação não tem código por confirmar.'; end if;
+  if c.tentativas >= 5 then
+    return json_build_object('ok', false, 'restantes', 0);
+  end if;
+  if regexp_replace(coalesce(p_codigo, ''), '\D', '', 'g') <> c.codigo then
+    update public.marcacoes_checkin set tentativas = tentativas + 1 where marcacao_id = p_id;
+    return json_build_object('ok', false, 'restantes', 4 - c.tentativas);
+  end if;
+
+  perform set_config('app.checkin', 'on', true);
+  update public.marcacoes set checkin = 'confirmada' where id = p_id;
+  perform set_config('app.checkin', '', true);
+  delete from public.marcacoes_checkin where marcacao_id = p_id;   -- o código deixa de valer
+  return json_build_object('ok', true);
+end $$;
+
 -- Avisos de nova marcação: devolve (uma única vez, nos 10 min seguintes à marcação) o texto do aviso
 -- e os dispositivos do dono e do barbeiro dessa marcação. É chamada pelo servidor da app (/api/notificar).
 create or replace function public.avisos_da_marcacao(p_id uuid)
@@ -582,9 +649,13 @@ declare
 begin
   select * into p from public.profiles where id = auth.uid();
   if not found then raise exception 'Inicie sessão.'; end if;
+  -- Desde a data de início do código de presença, só contam os cortes com presença confirmada;
+  -- os cortes anteriores continuam a contar (para ninguém perder carimbos).
   select count(*) into n from public.marcacoes
    where estado = 'concluido'
-     and (user_id = p.id or (user_id is null and p.telefone is not null and cliente_telefone = p.telefone));
+     and (user_id = p.id or (user_id is null and p.telefone is not null and cliente_telefone = p.telefone))
+     and (checkin = 'confirmada'
+          or data < coalesce((select valor::date from public.configuracoes where chave = 'checkin_inicio'), current_date));
   return json_build_object(
     'nome', p.nome, 'cortes', n, 'meta', meta,
     'progresso', n % meta, 'gratis', n / meta
@@ -595,6 +666,8 @@ grant execute on function public.horarios_ocupados(uuid, date) to anon, authenti
 -- Funções da conta do cliente: só com sessão iniciada (o "public" também tem de perder o acesso, senão o anon herda-o)
 revoke execute on function public.criar_marcacao(uuid, uuid, date, time, text, text, date) from public, anon;
 revoke execute on function public.minhas_marcacoes() from public, anon;
+revoke execute on function public.confirmar_presenca(uuid, text) from public, anon;
+grant execute on function public.confirmar_presenca(uuid, text) to authenticated;
 revoke execute on function public.cancelar_marcacao(uuid) from public, anon;
 revoke execute on function public.remarcar_marcacao(uuid, date, time) from public, anon;
 revoke execute on function public.atualizar_perfil(text, text) from public, anon;
@@ -626,6 +699,7 @@ alter table public.promocoes     enable row level security;
 alter table public.despesas      enable row level security;
 alter table public.convites      enable row level security;
 alter table public.push_subs     enable row level security;
+alter table public.marcacoes_checkin enable row level security;   -- sem políticas: ninguém lê diretamente
 
 -- Remove políticas antigas (para poder re-executar)
 do $$
@@ -689,10 +763,11 @@ create policy push_own on public.push_subs for all using (user_id = auth.uid()) 
 
 -- Permissões de tabela
 revoke all on public.marcacoes, public.clientes, public.bloqueios, public.despesas,
-              public.profiles, public.barbeiros, public.convites, public.push_subs from anon;
+              public.profiles, public.barbeiros, public.convites, public.push_subs, public.marcacoes_checkin from anon;
 grant select on public.servicos, public.promocoes, public.configuracoes to anon;
 grant select on public.barbeiros_publico to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+revoke all on public.marcacoes_checkin from authenticated;   -- códigos: só pelas funções
 
 -- ---------------------------------------------------------------------
 -- 6. TEMPO REAL
@@ -721,6 +796,21 @@ insert into public.configuracoes (chave, valor) values
   ('cortes_brinde',  '10'),
   ('ddi_padrao',     '245')
 on conflict (chave) do nothing;
+
+-- Data de início do código de presença (só a partir daqui os carimbos exigem presença confirmada)
+insert into public.configuracoes (chave, valor) values ('checkin_inicio', current_date::text)
+on conflict (chave) do nothing;
+
+-- Marcações futuras já feitas com conta passam a ter código de presença
+do $$ begin
+  perform set_config('app.checkin', 'on', true);
+  update public.marcacoes set checkin = 'pendente'
+   where user_id is not null and estado = 'marcado' and checkin is null and data >= current_date;
+  perform set_config('app.checkin', '', true);
+  insert into public.marcacoes_checkin (marcacao_id, codigo)
+  select id, lpad((floor(random() * 10000))::int::text, 4, '0') from public.marcacoes where checkin = 'pendente'
+  on conflict (marcacao_id) do nothing;
+end $$;
 
 insert into public.servicos (nome, descricao, preco, duracao_min, ordem)
 select * from (values

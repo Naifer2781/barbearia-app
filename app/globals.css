@@ -521,3 +521,9 @@ select { max-width: 100%; }
 .legal p, .legal li { font-size: .93rem; color: var(--t2); line-height: 1.65; }
 .legal ul { padding-left: 20px; margin: 6px 0; }
 .legal li { margin-bottom: 6px; }
+
+/* código de presença */
+.codigo-box { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: var(--pri-s); border: 1px dashed var(--pri); border-radius: 14px; padding: 12px; margin-top: 10px; }
+.codigo-box small { color: var(--pri); font-weight: 600; font-size: .74rem; }
+.codigo-box b { font-size: 2rem; letter-spacing: .35em; padding-left: .35em; color: var(--text); font-weight: 700; }
+.codigo-in { text-align: center; font-size: 1.4rem; letter-spacing: .4em; font-weight: 700; height: 52px; }
