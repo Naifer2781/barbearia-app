@@ -8,6 +8,7 @@ import { addDays, descontoPara, eur, fmtData, fromMin, hhmm, hojeISO, isoDow, pa
 import { ArrowLeft, ArrowRight, CalendarCheck, CalendarClock, CalendarDays, Check, Clock, Gift, MapPin, MessageCircle, Scissors, Star, UserRound } from "lucide-react";
 import { Empty, Estado, Field, Spinner, Toast, TopBar } from "@/components/ui";
 import MenuConta from "@/components/MenuConta";
+import InstalarApp from "@/components/InstalarApp";
 import AuthCliente, { CompletarPerfil, NovaPalavraPasse } from "@/components/AuthCliente";
 import { useCliente } from "@/lib/cliente";
 import type { Profile } from "@/lib/types";
@@ -51,6 +52,7 @@ export default function ClienteApp() {
   return (
     <>
       <TopBar titulo={cfg.nome_barbearia || "Barbearia"}>
+        <InstalarApp />
         {cfg.whatsapp && <a className="btn sm wa-o wa-top" href={waLink(cfg.whatsapp, "Olá! ")} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={15} strokeWidth={1.9} /><span className="lbl-w">WhatsApp</span></a>}
         {cli.estado === "ok" && cli.perfil?.telefone && <MenuConta ddiPadrao={cfg.ddi_padrao || "245"} perfil={cli.perfil} onIr={setTab} onPerfil={cli.recarregar} onSair={cli.sair} show={show} />}
       </TopBar>
