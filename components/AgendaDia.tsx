@@ -288,17 +288,8 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
       </>)}
 
       {pagando && (
-        <Modal titulo="Como pagou?" onClose={() => setPagando(null)}>
-          <p className="muted" style={{ marginBottom: 12 }}>{pagando.cliente_nome} · {pagando.servico_nome} · <b>{eur(pagando.preco)}</b></p>
-          <div className="metodos">
-            {METODOS.map(({ k, label, icone: Ic }) => (
-              <button key={k} className="metodo" onClick={() => { const m = pagando; setPagando(null); estado(m, "concluido", k); }}>
-                <Ic size={20} strokeWidth={1.8} /><span>{label}</span>
-              </button>
-            ))}
-          </div>
-          <button className="btn block" style={{ marginTop: 12 }} onClick={() => { const m = pagando; setPagando(null); estado(m, "concluido", null); }}>Concluir sem indicar</button>
-        </Modal>
+        <ConcluirModal m={pagando} onClose={() => setPagando(null)} show={show}
+          onConcluir={(pag) => { const m = pagando; setPagando(null); estado(m, "concluido", pag); }} />
       )}
       {aberta && (
         <Modal titulo={`${hhmm(aberta.hora_inicio)} · ${fmtData(aberta.data)}`} onClose={() => setAberta(null)}>
@@ -324,6 +315,55 @@ export default function AgendaDia({ barbeiros, servicos, dono, show }: Props) {
           onClose={() => setModal(null)} onSaved={() => { setModal(null); show("Horário bloqueado"); carregar(); }} show={show} />
       )}
     </div>
+  );
+}
+
+/** Concluir: código de presença do cliente (opcional) + forma de pagamento. */
+function ConcluirModal({ m, onClose, onConcluir, show }: {
+  m: Marcacao; onClose: () => void; onConcluir: (p: Pagamento | null) => void; show: (t: string, erro?: boolean) => void;
+}) {
+  const [codigo, setCodigo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const temCodigo = m.checkin === "pendente";
+
+  async function escolher(pag: Pagamento | null) {
+    if (temCodigo && codigo.length > 0) {
+      if (codigo.length !== 4) return show("O código tem 4 dígitos.", true);
+      setBusy(true);
+      const { data, error } = await supabase.rpc("confirmar_presenca", { p_id: m.id, p_codigo: codigo });
+      setBusy(false);
+      if (error) return show(error.message, true);
+      const r = data as { ok: boolean; restantes?: number };
+      if (!r.ok) {
+        setCodigo("");
+        return show(r.restantes ? `Código incorreto. Restam ${r.restantes} tentativa(s).` : "Demasiadas tentativas. Conclua sem código.", true);
+      }
+      show("Presença confirmada");
+    }
+    onConcluir(pag);
+  }
+
+  return (
+    <Modal titulo="Concluir atendimento" onClose={onClose}>
+      <p className="muted" style={{ marginBottom: 12 }}>{m.cliente_nome} · {m.servico_nome} · <b>{eur(m.preco)}</b></p>
+      {temCodigo && (
+        <div className="card resumo" style={{ marginBottom: 14 }}>
+          <label htmlFor="cod-presenca" style={{ color: "var(--pri)" }}>Código de presença do cliente (opcional)</label>
+          <input id="cod-presenca" className="input codigo-in" inputMode="numeric" autoComplete="one-time-code" maxLength={4} placeholder="0000"
+            value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+          <div className="muted" style={{ marginTop: 6 }}>Peça ao cliente o código que aparece na app dele. Sem código, o corte conclui-se na mesma, mas não conta para o cartão de fidelidade.</div>
+        </div>
+      )}
+      <label>Como pagou?</label>
+      <div className="metodos">
+        {METODOS.map(({ k, label, icone: Ic }) => (
+          <button key={k} className="metodo" disabled={busy} onClick={() => escolher(k)}>
+            <Ic size={20} strokeWidth={1.8} /><span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <button className="btn block" disabled={busy} style={{ marginTop: 12 }} onClick={() => escolher(null)}>Concluir sem indicar o pagamento</button>
+    </Modal>
   );
 }
 
@@ -464,6 +504,8 @@ function Cartao({ m, dono, barbeiros, onEstado, nomeBarbearia, enviados, onLembr
         <div className="appt-meta">
           <b className="preco">{eur(m.preco)}</b>
           {m.estado === "concluido" && <span className="badge">{rotuloPagamento(m.pagamento)}</span>}
+          {m.checkin === "confirmada" && <span className="badge concluido"><Check size={12} strokeWidth={2.4} /> Presença confirmada</span>}
+          {m.estado === "concluido" && m.checkin !== "confirmada" && <span className="badge">Sem código</span>}
           {cancelado && <span className="muted"><CalendarDays size={13} strokeWidth={1.9} /> {fmtData(m.data)}</span>}
           {m.cliente_telefone && <span className="muted"><Phone size={13} strokeWidth={1.9} /> +{m.cliente_telefone}</span>}
           {lembrado && m.estado === "marcado" && <span className="badge sent"><Check size={12} strokeWidth={2.4} /> Lembrete enviado</span>}

@@ -22,6 +22,7 @@ export interface Marcacao {
   desconto_pct: number; comissao_pct: number; comissao_valor: number;
   estado: Estado; encaixe: boolean; cancelado_por: "cliente" | "barbeiro" | "dono" | null;
   pagamento?: "dinheiro" | "orange_money" | "mtn_money" | "outro" | null;
+  checkin?: "pendente" | "confirmada" | null;
 }
 export interface Bloqueio {
   id: string; barbeiro_id: string | null; data: string;
